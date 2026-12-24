@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+.astro/
+.cloudflare/
+.wrangler/
+
+# test output
+coverage/
+playwright-report/
+test-results/
+
+# secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# logs and macos files
+*.log
+.DS_Store
