@@ -1,0 +1,15 @@
+pre-commit:
+  piped: true
+  jobs:
+    - name: eslint
+      glob: "*.{js,ts,astro,svelte}"
+      run: pnpm eslint --fix --max-warnings 0 --no-warn-ignored {staged_files}
+      stage_fixed: true
+    - name: prettier
+      run: pnpm prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm commitlint --edit {1}
