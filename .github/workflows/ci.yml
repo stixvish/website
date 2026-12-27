@@ -39,7 +39,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          for commit in $(git rev-list --reverse --no-merges "$BASE..$HEAD"); do
+          commits=$(git rev-list --reverse --no-merges "$BASE..$HEAD")
+          for commit in $commits; do
             echo "::group::$(git log -1 --format='%h %s' "$commit")"
             git checkout --quiet "$commit"
             pnpm install --frozen-lockfile
