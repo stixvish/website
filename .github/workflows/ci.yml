@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   checks:
+    name: check for repo problems
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -24,13 +25,23 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      - name: find mistakes in workflows
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        with:
+          args: -color
+
+      - name: find security problems in workflows
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+
       - name: setup node with pnpm
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           cache: true
           require-lockfile: true
 
-      - name: check linting and formatting
+      - name: format, lint, check types, build and test
         run: pnpm check
 
       - name: check every commit on its own
