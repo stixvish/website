@@ -1,4 +1,4 @@
-import { defineConfig, exports } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 import * as entrypoint from "./worker.ts" with { type: "cf-worker" };
 
 export default defineConfig({
@@ -6,6 +6,11 @@ export default defineConfig({
     name: "website-test",
     compatibilityDate: "2026-12-17",
     entrypoint,
+    env: {
+      DB: bindings.d1({ id: "test" }),
+      PHOTOS: bindings.r2({ name: "test-photos" }),
+      ORIGINALS: bindings.r2({ name: "test-originals" }),
+    },
     exports: {
       LiveHub: exports.durableObject({ storage: "sqlite" }),
     },

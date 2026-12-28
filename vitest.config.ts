@@ -1,12 +1,17 @@
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({
+export default defineConfig(async () => ({
   test: {
     projects: [
       {
         plugins: [cloudflareTest({ config: "./test/cloudflare.config.ts" })],
-        test: { name: "unit", include: ["test/unit/**/*.test.ts"] },
+        test: {
+          name: "unit",
+          include: ["test/unit/**/*.test.ts"],
+          setupFiles: ["./test/setup.ts"],
+          provide: { migrations: await readD1Migrations("./migrations") },
+        },
       },
       {
         test: {
@@ -16,4 +21,4 @@ export default defineConfig({
       },
     ],
   },
-});
+}));

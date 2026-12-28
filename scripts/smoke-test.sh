@@ -20,3 +20,4 @@ check() {
 check / "vishesh gupta"
 check /api/health '"ok":true'
 check /api/live '"updatedAt"'
+check /api/photos "["

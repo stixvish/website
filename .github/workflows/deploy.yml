@@ -37,6 +37,13 @@ jobs:
       - name: build and test
         run: pnpm test
 
+      # goes first, so the new code never runs on an old database
+      - name: update the database
+        run: ./scripts/migrate.sh
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
       # uploads the build that was just tested
       - name: deploy
         run: pnpm exec cf deploy --prebuilt --message "$GITHUB_SHA"
