@@ -1,5 +1,6 @@
 import { exports } from "cloudflare:workers";
 import { Hono } from "hono";
+import { listPhotos } from "../photos/store";
 
 export const api = new Hono<{ Bindings: Env }>().basePath("/api");
 
@@ -9,3 +10,5 @@ api.get("/live", async (c) => {
   const hub = exports.LiveHub.getByName("main");
   return c.json(await hub.getState());
 });
+
+api.get("/photos", async (c) => c.json(await listPhotos(c.env.DB)));
