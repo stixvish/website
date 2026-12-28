@@ -9,5 +9,8 @@ export default defineConfig({
     exports: {
       LiveHub: exports.durableObject({ storage: "sqlite" }),
     },
+    domains: ["vishgupta.com"],
+    workersDev: false,
+    previewUrls: true,
   },
 });
