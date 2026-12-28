@@ -15,9 +15,13 @@
   "packageManager": "pnpm@12.30.1",
   "type": "module",
   "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@cloudflare/test-server": "^0.3.2",
+    "@cloudflare/vitest-plugin": "^1.13.2",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
+    "cf": "^1.4.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-astro": "^3.2.3",
@@ -28,12 +32,24 @@
     "prettier-plugin-astro": "^1.1.2",
     "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.77.0"
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "format": "prettier --write .",
-    "check": "prettier --check . && eslint --max-warnings 0 .",
-    "prepare": "lefthook install"
+    "check": "prettier --check . && eslint --max-warnings 0 . && pnpm types && pnpm test",
+    "prepare": "lefthook install",
+    "dev": "cf dev",
+    "build": "cf build",
+    "types": "cf workers types && astro check && svelte-check --fail-on-warnings",
+    "test": "cf build && vitest run"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^15.0.0",
+    "@astrojs/svelte": "^9.1.7",
+    "astro": "^7.5.3",
+    "hono": "^5.0.6"
   }
 }
