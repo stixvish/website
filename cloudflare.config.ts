@@ -13,6 +13,7 @@ export default defineConfig({
     observability: { enabled: true },
     exports: {
       LiveHub: exports.durableObject({ storage: "sqlite" }),
+      PhotoLab: exports.durableObject({ storage: "sqlite" }),
     },
     domains: ["vishgupta.com"],
     workersDev: false,
