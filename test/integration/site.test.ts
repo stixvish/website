@@ -1,0 +1,32 @@
+import { createTestServer } from "@cloudflare/test-server";
+import { afterAll, beforeAll, expect, test } from "vitest";
+
+// runs the real build, so `pnpm build` has to come first
+const server = createTestServer({
+  workers: [{ projectDir: "./" }],
+  remoteBindings: false,
+});
+
+beforeAll(() => server.listen());
+afterAll(() => server.close());
+
+test("the home page loads", async () => {
+  const response = await server.fetch("/");
+  expect(response.status).toBe(200);
+  expect(await response.text()).toContain("vishesh gupta");
+});
+
+test("the API is up", async () => {
+  const response = await server.fetch("/api/health");
+  expect(await response.json()).toEqual({ ok: true });
+});
+
+test("the API reaches the live hub", async () => {
+  const response = await server.fetch("/api/live");
+  expect(await response.json()).toEqual({ updatedAt: null });
+});
+
+test("unknown API addresses return a 404", async () => {
+  const response = await server.fetch("/api/nope");
+  expect(response.status).toBe(404);
+});
