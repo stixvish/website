@@ -7,6 +7,7 @@ export default defineConfig({
     compatibilityDate: "2026-12-17",
     entrypoint,
     env: {
+      DB: bindings.d1({ id: "test" }),
       PHOTOS: bindings.r2({ name: "test-photos" }),
       ORIGINALS: bindings.r2({ name: "test-originals" }),
     },
