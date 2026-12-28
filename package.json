@@ -30,6 +30,7 @@
     "prettier-plugin-astro": "^1.1.2",
     "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.77.0"
   },
@@ -39,10 +40,11 @@
     "prepare": "lefthook install",
     "dev": "cf dev",
     "build": "cf build",
-    "types": "cf workers types && astro check"
+    "types": "cf workers types && astro check && svelte-check --fail-on-warnings"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^15.0.0",
+    "@astrojs/svelte": "^9.1.7",
     "astro": "^7.5.3",
     "hono": "^5.0.6"
   }
