@@ -43,6 +43,7 @@
   },
   "dependencies": {
     "@astrojs/cloudflare": "^15.0.0",
-    "astro": "^7.5.3"
+    "astro": "^7.5.3",
+    "hono": "^5.0.6"
   }
 }
