@@ -12,5 +12,11 @@ export default defineConfig({
     domains: ["vishgupta.com"],
     workersDev: false,
     previewUrls: true,
+    observability: {
+      logs: { enabled: true, invocationLogs: false },
+      redactQueryString: true,
+      issues: { enabled: false },
+      traces: { enabled: false },
+    },
   },
 });
