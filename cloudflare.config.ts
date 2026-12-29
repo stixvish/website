@@ -1,4 +1,4 @@
-import { bindings, defineConfig, exports } from "cf/config";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./src/worker.ts" with { type: "cf-worker" };
 
 // these IDs aren't secret. they only work with access to the account
@@ -23,10 +23,19 @@ export default defineConfig(({ isPreview }) => ({
       ORIGINALS: bindings.r2({
         name: isPreview ? "website-originals-preview" : "website-originals",
       }),
+      IMAGES: bindings.images(),
+      // the album link gives away where photos were taken, so it's a secret.
+      // previews don't get it
+      ...(isPreview ? {} : { ALBUM_LINK: bindings.secret() }),
     },
     exports: {
       LiveHub: exports.durableObject({ storage: "sqlite" }),
+      PhotoSync: exports.durableObject({ storage: "sqlite" }),
     },
+    // previews can't run on a schedule
+    ...(isPreview
+      ? {}
+      : { triggers: [triggers.scheduled({ schedule: "*/10 * * * *" })] }),
     domains: ["vishgupta.com"],
     workersDev: false,
     previewUrls: true,

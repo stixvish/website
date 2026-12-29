@@ -30,3 +30,8 @@ test("unknown API addresses return a 404", async () => {
   const response = await server.fetch("/api/nope");
   expect(response.status).toBe(404);
 });
+
+test("the schedule wakes the photo sync", async () => {
+  const result = await server.getWorker().scheduled({ cron: "*/10 * * * *" });
+  expect(result.outcome).toBe("ok");
+});
