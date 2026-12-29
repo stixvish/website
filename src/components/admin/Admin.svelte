@@ -167,14 +167,16 @@
 
   <aside>
     {#if draft}
-      <section>
-        <h2>this photo</h2>
-        <p>{draft.status}</p>
-        <button onclick={toggleHidden} disabled={busy}>
-          {draft.photo.hidden ? "show on the site" : "hide from the site"}
-        </button>
-      </section>
-      <CropPreview {draft} />
+      <div class="details">
+        <section>
+          <h2>this photo</h2>
+          <p>{draft.status}</p>
+          <button onclick={toggleHidden} disabled={busy}>
+            {draft.photo.hidden ? "show on the site" : "hide from the site"}
+          </button>
+        </section>
+        <CropPreview {draft} />
+      </div>
       <section class="keys">
         <h2>shortcuts</h2>
         <dl>
@@ -275,14 +277,22 @@
   }
 
   aside {
+    display: grid;
     grid-area: aside;
+    grid-template-rows: minmax(0, 1fr) auto;
     min-height: 0;
-    padding: 1.25rem;
-    overflow-y: auto;
     border-inline-start: 1px solid #cfd6de;
   }
 
-  aside > :global(section + section) {
+  .details {
+    min-height: 0;
+    padding: 1.25rem;
+    overflow-y: auto;
+    /* a scroll bar appearing would squeeze the controls */
+    scrollbar-gutter: stable;
+  }
+
+  .details > :global(section + section) {
     margin-top: 1.5rem;
     padding-top: 1.5rem;
     border-top: 1px solid #cfd6de;
@@ -318,6 +328,12 @@
     background: #fff;
     border: 1px solid #cfd6de;
     border-radius: 4px;
+  }
+
+  /* always in the corner, whatever the crop preview does */
+  .keys {
+    padding: 1rem 1.25rem;
+    border-top: 1px solid #cfd6de;
   }
 
   /* a phone has no keyboard to use them with */
@@ -373,6 +389,7 @@
     }
 
     aside {
+      display: block;
       max-width: 30rem;
       margin: auto;
       border: 0;
