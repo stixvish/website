@@ -69,7 +69,7 @@
     const between = (low: number, high: number, slot: number) =>
       low + (((seed >>> slot) % 100) / 99) * (high - low);
     const side = seed % 2 ? 1 : -1;
-    return `--turn:${side * between(3, 9, 3)}deg;--x:${side * between(1, 5, 9)}%;--y:${between(-3, 3, 15)}%`;
+    return `--turn:${side * between(2, 6, 3)}deg;--x:${side * between(1, 5, 9)}%;--y:${between(-3, 3, 15)}%`;
   }
 
   // a tenth of a percent is under a pixel, so dragging looks smooth
@@ -194,7 +194,7 @@
     display: grid;
     isolation: isolate;
     place-items: center;
-    padding: 2rem 0;
+    padding: 3.5rem 0;
   }
 
   .polaroid {
@@ -258,17 +258,25 @@
     width: 2.25rem;
     height: 2.25rem;
     padding: 0;
-    background: radial-gradient(
-      circle,
-      #d96b00 0 4px,
-      #fff 4.5px 6.5px,
-      rgb(217 107 0 / 0.25) 7px
-    );
+    background: rgb(217 107 0 / 0.25);
     border: 2px solid #fff;
     border-radius: 50%;
     box-shadow: 0 0 0 2px #d96b00;
     translate: -50% -50%;
     cursor: grab;
+  }
+
+  /* the dot. drawn as its own shape, because a gradient has jagged edges */
+  .point::after {
+    position: absolute;
+    inset: 0;
+    width: 0.625rem;
+    height: 0.625rem;
+    margin: auto;
+    background: #d96b00;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    content: "";
   }
 
   .photo:active,

@@ -160,26 +160,31 @@
   <main>
     {#if draft}
       <PhotoPile {pile} onsave={saveAndNext} />
-      <div class="tools">
-        <button onclick={toggleHidden} disabled={busy}>
-          {draft.photo.hidden ? "show on the site" : "hide from the site"}
-        </button>
-        <button
-          onclick={() => {
-            draft.focalX = 50;
-            draft.focalY = 50;
-          }}
-        >
-          center the point
-        </button>
-      </div>
     {:else if !message}
       <p>no photos yet. try syncing</p>
     {/if}
   </main>
 
   <aside>
-    {#if draft}<CropPreview {draft} />{/if}
+    {#if draft}
+      <section>
+        <h2>this photo</h2>
+        <p>{draft.status}</p>
+        <button onclick={toggleHidden} disabled={busy}>
+          {draft.photo.hidden ? "show on the site" : "hide from the site"}
+        </button>
+      </section>
+      <CropPreview {draft} />
+      <section class="keys">
+        <h2>shortcuts</h2>
+        <dl>
+          <dt><kbd>⌘ enter</kbd></dt>
+          <dd>save and next</dd>
+          <dt><kbd>←</kbd> <kbd>→</kbd></dt>
+          <dd>change photo</dd>
+        </dl>
+      </section>
+    {/if}
   </aside>
 
   <footer>
@@ -192,7 +197,7 @@
 
 <style>
   .admin {
-    --tallest: max(14rem, 100dvh - 25rem);
+    --tallest: max(14rem, 100dvh - 22rem);
     display: grid;
     grid-template:
       "header header header" auto
@@ -263,16 +268,11 @@
   }
 
   main {
+    display: grid;
     grid-area: main;
+    align-content: safe center;
     min-height: 0;
     overflow: hidden auto;
-  }
-
-  .tools {
-    display: flex;
-    gap: 0.5rem;
-    justify-content: center;
-    padding-bottom: 1rem;
   }
 
   aside {
@@ -281,6 +281,51 @@
     padding: 1.25rem;
     overflow-y: auto;
     border-inline-start: 1px solid #cfd6de;
+  }
+
+  aside > :global(section + section) {
+    margin-top: 1.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid #cfd6de;
+  }
+
+  h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+  }
+
+  section p {
+    margin: 0 0 0.75rem;
+    color: #55606e;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.375rem 0.75rem;
+    margin: 0.5rem 0 0;
+    color: #55606e;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  kbd {
+    padding: 0.125rem 0.375rem;
+    color: #1b2430;
+    font: inherit;
+    font-size: 0.875rem;
+    background: #fff;
+    border: 1px solid #cfd6de;
+    border-radius: 4px;
+  }
+
+  /* a phone has no keyboard to use them with */
+  @media (hover: none) {
+    .keys {
+      display: none;
+    }
   }
 
   footer {

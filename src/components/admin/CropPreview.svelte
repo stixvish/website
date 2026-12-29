@@ -56,6 +56,15 @@
       style:object-position={position}
     />
   </div>
+  <button
+    class="center"
+    onclick={() => {
+      draft.focalX = 50;
+      draft.focalY = 50;
+    }}
+  >
+    center the point
+  </button>
 </section>
 
 <style>
@@ -101,6 +110,11 @@
     margin: 0.5rem 0 1rem;
     color: #55606e;
     font-size: 0.875rem;
+  }
+
+  .center {
+    margin-top: 1rem;
+    padding: 0 0.875rem;
   }
 
   .wrong {
