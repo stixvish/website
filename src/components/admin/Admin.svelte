@@ -6,6 +6,7 @@
   import { Draft } from "./draft.svelte";
   import PhotoPile from "./PhotoPile.svelte";
   import Queue from "./Queue.svelte";
+  import SpotifyLogin from "./SpotifyLogin.svelte";
 
   let drafts = $state.raw<Draft[]>([]);
   let current = $state(0);
@@ -154,6 +155,7 @@
     <h1>photos</h1>
     <p>{live} of {drafts.length} on the site</p>
     <p role="status">{message}</p>
+    <SpotifyLogin />
     <button onclick={sync} disabled={busy}>sync now</button>
   </header>
 

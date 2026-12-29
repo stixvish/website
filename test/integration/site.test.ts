@@ -46,10 +46,14 @@ test("the schedule wakes the photo sync", async () => {
   expect(result.outcome).toBe("ok");
 });
 
-test.each(["/admin", "/api/admin/photos", "/api/admin/images/a"])(
-  "%s is closed to anyone who isn't logged in",
-  async (path) => {
-    const response = await server.fetch(path);
-    expect(response.status).toBe(403);
-  },
-);
+test.each([
+  "/admin",
+  "/api/admin/photos",
+  "/api/admin/images/a",
+  "/api/admin/spotify",
+  "/api/admin/spotify/login",
+  "/api/admin/spotify/callback?state=a&code=b",
+])("%s is closed to anyone who isn't logged in", async (path) => {
+  const response = await server.fetch(path);
+  expect(response.status).toBe(403);
+});

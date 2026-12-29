@@ -7,4 +7,5 @@ export default defineConfig({
   adapter: cloudflare(),
   integrations: [svelte()],
   session: false,
+  server: { host: "127.0.0.1" },
 });
