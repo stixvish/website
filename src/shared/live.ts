@@ -14,10 +14,25 @@ export interface Music {
 
 export interface Song {
   title: string;
-  artists: string[];
+  artists: Artist[];
   album: string;
   art: string | null;
   url: string;
+  /** only a public one, because a private one's name is nobody's business */
+  playlist: Playlist | null;
+}
+
+export interface Playlist {
+  name: string;
+  url: string;
+  /** Spotify's address for this only works for a few hours */
+  picture: string | null;
+}
+
+export interface Artist {
+  name: string;
+  url: string | null;
+  picture: string | null;
 }
 
 /** all in milliseconds. pages use this to move a progress bar between checks */

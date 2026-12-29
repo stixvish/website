@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Music } from "../../shared/live";
+  import type { Music, Playlist } from "../../shared/live";
   import { clock, positionAt } from "./progress";
 
   const { music, clockAhead }: { music: Music; clockAhead: number } = $props();
@@ -14,6 +14,9 @@
     recent: "last listened to",
     down: "can't reach spotify right now. last listened to",
   };
+
+  /** the last picture that didn't load, so it's left out instead of broken */
+  let missing = $state<string | null>(null);
 
   $effect(() => {
     if (!progress) return;
@@ -31,7 +34,29 @@
       <img src={song.art} alt="" width="160" referrerpolicy="no-referrer" />
     {/if}
     <h2>{song.title}</h2>
-    <p>{song.artists.join(", ")}, on {song.album}</p>
+    <ul>
+      {#each song.artists as artist, index (index)}
+        <li>
+          {#if artist.picture}
+            <img
+              src={artist.picture}
+              alt=""
+              width="48"
+              referrerpolicy="no-referrer"
+            />
+          {/if}
+          {#if artist.url}
+            <a href={artist.url}>{artist.name}</a>
+          {:else}
+            {artist.name}
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    <p>on {song.album}</p>
+    {#if song.playlist}
+      {@render playlist(song.playlist)}
+    {/if}
     {#if progress && position !== null}
       <progress aria-label="how far in" value={position} max={progress.length}
       ></progress>
@@ -40,3 +65,19 @@
     <a href={song.url}>listen on spotify</a>
   </section>
 {/if}
+
+{#snippet playlist({ name, url, picture }: Playlist)}
+  <p>
+    from
+    {#if picture && picture !== missing}
+      <img
+        src={picture}
+        alt=""
+        width="48"
+        referrerpolicy="no-referrer"
+        onerror={() => (missing = picture)}
+      />
+    {/if}
+    <a href={url}>{name}</a>
+  </p>
+{/snippet}
