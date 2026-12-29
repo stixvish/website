@@ -1,0 +1,27 @@
+---
+import { env } from "cloudflare:workers";
+import Admin from "../components/Admin.svelte";
+import { isAdmin } from "../server/admin/login";
+
+// runs on every request, so nobody can open it without logging in
+export const prerender = false;
+
+if (!(await isAdmin(Astro.request, env))) {
+  return new Response("you need to log in", { status: 403 });
+}
+Astro.response.headers.set("cache-control", "private, no-store");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="robots" content="noindex" />
+    <title>admin</title>
+  </head>
+  <body>
+    <h1>photos</h1>
+    <Admin client:load />
+  </body>
+</html>

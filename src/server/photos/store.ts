@@ -10,7 +10,7 @@ export interface Photo {
 
 /**
  * the photos visitors can see, newest first. leaves out ones without alt text,
- * and ones that are no longer in the album
+ * ones I've hidden, and ones that are no longer in the album
  */
 export async function listPhotos(db: D1Database): Promise<Photo[]> {
   const { results } = await db
@@ -23,7 +23,7 @@ export async function listPhotos(db: D1Database): Promise<Photo[]> {
         focal_x AS focalX,
         focal_y AS focalY
       FROM photos
-      WHERE alt_text IS NOT NULL AND removed_at IS NULL
+      WHERE alt_text IS NOT NULL AND removed_at IS NULL AND hidden = 0
       ORDER BY taken_at DESC, id`,
     )
     .all<Photo>();
@@ -35,14 +35,17 @@ export interface SavedPhoto {
   fingerprint: string;
   /** when it left the album, or null if it's still there */
   removedAt: number | null;
+  hidden: boolean;
 }
 
 /** every photo we've saved, including ones that recently left the album */
 export async function savedPhotos(db: D1Database) {
   const { results } = await db
-    .prepare("SELECT id, fingerprint, removed_at AS removedAt FROM photos")
-    .all<SavedPhoto>();
-  return results;
+    .prepare(
+      "SELECT id, fingerprint, removed_at AS removedAt, hidden FROM photos",
+    )
+    .all<Omit<SavedPhoto, "hidden"> & { hidden: number }>();
+  return results.map((row) => ({ ...row, hidden: row.hidden === 1 }));
 }
 
 interface SyncedPhoto {
@@ -102,6 +105,76 @@ export async function markRemoved(db: D1Database, id: string) {
     .run();
 }
 
+export async function markHidden(db: D1Database, id: string, hidden: boolean) {
+  await db
+    .prepare("UPDATE photos SET hidden = ? WHERE id = ?")
+    .bind(Number(hidden), id)
+    .run();
+}
+
 export async function forgetPhoto(db: D1Database, id: string) {
   await db.prepare("DELETE FROM photos WHERE id = ?").bind(id).run();
+}
+
+/** a photo as the admin page sees it */
+export interface AdminPhoto {
+  id: string;
+  fingerprint: string;
+  altText: string | null;
+  focalX: number;
+  focalY: number;
+  focalNeedsReview: boolean;
+  hidden: boolean;
+}
+
+/** everything in the album. photos that still need alt text come first */
+export async function listForAdmin(db: D1Database): Promise<AdminPhoto[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT
+        id,
+        fingerprint,
+        alt_text AS altText,
+        focal_x AS focalX,
+        focal_y AS focalY,
+        focal_needs_review AS focalNeedsReview,
+        hidden
+      FROM photos
+      WHERE removed_at IS NULL
+      ORDER BY alt_text IS NOT NULL, taken_at DESC, id`,
+    )
+    .all<
+      Omit<AdminPhoto, "focalNeedsReview" | "hidden"> & {
+        focalNeedsReview: number;
+        hidden: number;
+      }
+    >();
+  return results.map((row) => ({
+    ...row,
+    focalNeedsReview: row.focalNeedsReview === 1,
+    hidden: row.hidden === 1,
+  }));
+}
+
+export interface PhotoDetails {
+  altText: string | null;
+  focalX: number;
+  focalY: number;
+}
+
+/** returns false if there's no such photo */
+export async function saveDetails(
+  db: D1Database,
+  id: string,
+  { altText, focalX, focalY }: PhotoDetails,
+) {
+  const { meta } = await db
+    .prepare(
+      `UPDATE photos
+      SET alt_text = ?, focal_x = ?, focal_y = ?, focal_needs_review = 0
+      WHERE id = ? AND removed_at IS NULL`,
+    )
+    .bind(altText, focalX, focalY, id)
+    .run();
+  return meta.changes > 0;
 }
