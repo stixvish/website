@@ -23,7 +23,17 @@ test("the API is up", async () => {
 
 test("the API reaches the live hub", async () => {
   const response = await server.fetch("/api/live");
-  expect(await response.json()).toEqual({ updatedAt: null });
+  expect(await response.json()).toEqual({
+    now: expect.any(Number),
+    music: { status: "recent", song: null, progress: null },
+  });
+});
+
+test("a page can stay connected to the live hub", async () => {
+  const response = await server.fetch("/api/live/socket", {
+    headers: { upgrade: "websocket" },
+  });
+  expect(response.status).toBe(101);
 });
 
 test("unknown API addresses return a 404", async () => {
@@ -36,10 +46,14 @@ test("the schedule wakes the photo sync", async () => {
   expect(result.outcome).toBe("ok");
 });
 
-test.each(["/admin", "/api/admin/photos", "/api/admin/images/a"])(
-  "%s is closed to anyone who isn't logged in",
-  async (path) => {
-    const response = await server.fetch(path);
-    expect(response.status).toBe(403);
-  },
-);
+test.each([
+  "/admin",
+  "/api/admin/photos",
+  "/api/admin/images/a",
+  "/api/admin/spotify",
+  "/api/admin/spotify/login",
+  "/api/admin/spotify/callback?state=a&code=b",
+])("%s is closed to anyone who isn't logged in", async (path) => {
+  const response = await server.fetch(path);
+  expect(response.status).toBe(403);
+});

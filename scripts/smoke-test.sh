@@ -19,7 +19,7 @@ check() {
 
 check / "vishesh gupta"
 check /api/health '"ok":true'
-check /api/live '"updatedAt"'
+check /api/live '"music"'
 check /api/photos "["
 
 # strangers get sent to the login page, or refused

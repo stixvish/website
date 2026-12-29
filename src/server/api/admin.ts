@@ -19,6 +19,7 @@ const details = z.strictObject({
 const visibility = z.strictObject({ hidden: z.boolean() });
 
 const photoSync = () => exports.PhotoSync.getByName("main");
+const liveHub = () => exports.LiveHub.getByName("main");
 
 export const admin = new Hono<{ Bindings: Env }>();
 
@@ -69,3 +70,20 @@ admin.put("/photos/:id/visibility", async (c) => {
 
 // answers with null if a sync is already running, or if it failed
 admin.post("/sync", async (c) => c.json(await photoSync().sync()));
+
+admin.get("/spotify", async (c) => c.json(await liveHub().spotifyStatus()));
+
+admin.get("/spotify/login", async (c) => {
+  const redirect = new URL("/api/admin/spotify/callback", c.req.url);
+  // Spotify doesn't allow "localhost"
+  if (redirect.hostname === "localhost") redirect.hostname = "127.0.0.1";
+  const page = await liveHub().startSpotifyLogin(redirect.href);
+  return page ? c.redirect(page) : c.notFound();
+});
+
+// where Spotify sends me back to
+admin.get("/spotify/callback", async (c) => {
+  const { state = "", code } = c.req.query();
+  const worked = code && (await liveHub().finishSpotifyLogin(state, code));
+  return c.redirect(worked ? "/admin" : "/admin?spotify=failed");
+});

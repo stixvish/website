@@ -33,6 +33,13 @@ export default defineConfig(({ isPreview }) => ({
       // the album link gives away where photos were taken, so it's a secret.
       // previews don't get it
       ...(isPreview ? {} : { ALBUM_LINK: bindings.secret() }),
+      // what i'm listening to. previews don't get this either
+      ...(isPreview
+        ? {}
+        : {
+            SPOTIFY_ID: bindings.secret(),
+            SPOTIFY_SECRET: bindings.secret(),
+          }),
       // who can open the admin page. without these, nobody can
       ...(isPreview
         ? {}
