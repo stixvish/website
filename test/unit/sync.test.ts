@@ -45,6 +45,8 @@ test("a new photo is saved the right way up, in every size", async () => {
     failed: 0,
     waiting: 0,
     skipped: 0,
+    removed: 0,
+    forgotten: 0,
   });
   expect(await rows()).toMatchObject([
     { id: "a", fingerprint: "a", width: 40, height: 60, taken_at: 5 },

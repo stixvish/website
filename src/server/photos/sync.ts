@@ -1,10 +1,24 @@
 import { DurableObject } from "cloudflare:workers";
-import { AlbumError, downloadPhoto, readAlbum, type AlbumPhoto } from "./album";
-import { deletePhotoFiles, savePhotoFiles } from "./files";
-import { savedFingerprints, savePhoto } from "./store";
+import {
+  AlbumError,
+  downloadPhoto,
+  readAlbum,
+  type Album,
+  type AlbumPhoto,
+} from "./album";
+import { deletePrivateCopy, deletePublicFiles, savePhotoFiles } from "./files";
+import {
+  forgetPhoto,
+  markRemoved,
+  savedPhotos,
+  savePhoto,
+  type SavedPhoto,
+} from "./store";
 
 /** how many photos to save in one run. each takes about 5 seconds */
 const PER_RUN = 3;
+/** how long to keep the details of a photo that left the album */
+const KEEP_FOR = 30 * 24 * 60 * 60 * 1000;
 
 export interface SyncResult {
   inAlbum: number;
@@ -14,6 +28,10 @@ export interface SyncResult {
   waiting: number;
   /** photos in the album that we can't use */
   skipped: number;
+  /** left the album, so they're off the site */
+  removed: number;
+  /** left the album 30 days ago, so their details are gone too */
+  forgotten: number;
 }
 
 /** copies photos from the iCloud album. there is only one, named "main" */
@@ -37,10 +55,67 @@ export class PhotoSync extends DurableObject<Env> {
   }
 
   async #run(link: string): Promise<SyncResult> {
-    const { photos, skipped } = await readAlbum(link);
-    const saved = await savedFingerprints(this.env.DB);
+    // fails unless it reads the whole album, so nothing below can mistake a bad
+    // connection for a deleted photo
+    const album = await readAlbum(link);
+    // goes first, so a photo that was taken out and added again is recognised
+    const deleted = await this.#deleteMissing(album);
+    const added = await this.#addChanged(album);
+    return {
+      inAlbum: album.photos.length,
+      skipped: album.skipped,
+      ...added,
+      ...deleted,
+    };
+  }
+
+  async #deleteMissing({ ids }: Album) {
+    const saved = await savedPhotos(this.env.DB);
+    const showing = saved.filter((photo) => photo.removedAt === null);
+    const missing = showing.filter((photo) => !ids.has(photo.id));
+
+    if (missing.length * 2 > showing.length) {
+      console.error(
+        `photo sync paused deleting: ${missing.length} of ${showing.length} photos are missing`,
+      );
+      return { removed: 0, forgotten: 0 };
+    }
+
+    // files always go before the row that names them. if something fails halfway,
+    // the row is still there and the next run tries again
+    let remaining = showing;
+    for (const photo of missing) {
+      remaining = remaining.filter(({ id }) => id !== photo.id);
+      if (!isUsed(photo.fingerprint, remaining)) {
+        await deletePublicFiles(this.env, photo.fingerprint);
+      }
+      await markRemoved(this.env.DB, photo.id);
+    }
+
+    const expired = saved.filter(
+      ({ id, removedAt }) =>
+        removedAt !== null && removedAt < Date.now() - KEEP_FOR && !ids.has(id),
+    );
+    let kept = saved;
+    for (const photo of expired) {
+      kept = kept.filter(({ id }) => id !== photo.id);
+      if (!isUsed(photo.fingerprint, kept)) {
+        await deletePrivateCopy(this.env, photo.fingerprint);
+      }
+      await forgetPhoto(this.env.DB, photo.id);
+    }
+    return { removed: missing.length, forgotten: expired.length };
+  }
+
+  async #addChanged({ photos }: Album) {
+    const saved = await savedPhotos(this.env.DB);
+    const showing = new Map(
+      saved
+        .filter((photo) => photo.removedAt === null)
+        .map((photo) => [photo.id, photo.fingerprint]),
+    );
     const changed = photos.filter(
-      (photo) => saved.get(photo.id) !== photo.fingerprint,
+      (photo) => showing.get(photo.id) !== photo.fingerprint,
     );
 
     // photos that keep failing go last, so they can't hold up the others
@@ -54,7 +129,7 @@ export class PhotoSync extends DurableObject<Env> {
     let done = 0;
     for (const photo of queue.slice(0, PER_RUN)) {
       try {
-        await this.#save(photo, saved);
+        await this.#save(photo);
         done++;
       } catch (error) {
         console.error("couldn't save a photo:", explain(error));
@@ -63,11 +138,9 @@ export class PhotoSync extends DurableObject<Env> {
       }
     }
     return {
-      inAlbum: photos.length,
       saved: done,
       failed: Math.min(queue.length, PER_RUN) - done,
       waiting: queue.length - done,
-      skipped,
     };
   }
 
@@ -81,8 +154,9 @@ export class PhotoSync extends DurableObject<Env> {
     );
   }
 
-  async #save(photo: AlbumPhoto, saved: Map<string, string>) {
+  async #save(photo: AlbumPhoto) {
     const { id, fingerprint, takenAt } = photo;
+    const before = await savedPhotos(this.env.DB);
     const size = await savePhotoFiles(
       this.env,
       fingerprint,
@@ -91,14 +165,20 @@ export class PhotoSync extends DurableObject<Env> {
     // goes after the files, so a photo is never listed without them
     await savePhoto(this.env.DB, { id, fingerprint, takenAt, ...size });
 
-    // the old files of an edited photo could show what was cropped out. two
-    // copies of the same photo share their files, so check nothing else uses them
-    const old = saved.get(id);
-    saved.set(id, fingerprint);
-    if (old && ![...saved.values()].includes(old)) {
-      await deletePhotoFiles(this.env, old);
+    // the old files of an edited photo could show what was cropped out
+    const old = before.find((row) => row.id === id)?.fingerprint;
+    if (old && old !== fingerprint) {
+      const others = before.filter((row) => row.id !== id);
+      const showing = others.filter((row) => row.removedAt === null);
+      if (!isUsed(old, showing)) await deletePublicFiles(this.env, old);
+      if (!isUsed(old, others)) await deletePrivateCopy(this.env, old);
     }
   }
+}
+
+/** two copies of the same photo share their files */
+function isUsed(fingerprint: string, photos: SavedPhoto[]) {
+  return photos.some((photo) => photo.fingerprint === fingerprint);
 }
 
 /** our own messages are safe to log. others could include a private address */
