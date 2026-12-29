@@ -1,6 +1,8 @@
 import * as z from "zod";
 import type { Song } from "../../shared/live";
+import { read, send, ServiceError } from "./service";
 
+const SERVICE = "spotify";
 const ACCOUNTS = "https://accounts.spotify.com";
 const API = "https://api.spotify.com/v1";
 /** only lets us look, never control what's playing */
@@ -35,19 +37,6 @@ export interface Found {
   song: Song;
   artistIds: string[];
   playlistId: string | null;
-}
-
-/** our own messages, so they're safe to log */
-export class SpotifyError extends Error {
-  constructor(
-    message: string,
-    /** only a new login fixes "login". everything else can be tried again */
-    readonly reason: "login" | "other" = "other",
-    /** how long Spotify asked us to wait, in milliseconds */
-    readonly wait = 0,
-  ) {
-    super(message);
-  }
 }
 
 const https = z.url({ protocol: /^https$/ });
@@ -140,7 +129,7 @@ async function requestTokens(
   app: App,
   body: Record<string, string>,
 ): Promise<Tokens> {
-  const response = await send(`${ACCOUNTS}/api/token`, {
+  const response = await send(SERVICE, `${ACCOUNTS}/api/token`, {
     method: "POST",
     headers: { authorization: `Basic ${btoa(`${app.id}:${app.secret}`)}` },
     body: new URLSearchParams(body),
@@ -148,14 +137,14 @@ async function requestTokens(
   if (response.status === 400 || response.status === 401) {
     const answer = refusal.safeParse(await response.json().catch(() => null));
     const reason = answer.data?.error;
-    throw new SpotifyError(
+    throw new ServiceError(
       `spotify refused the login: ${reason ?? "unknown reason"}`,
       // "invalid_client" means the app's ID or secret is wrong, and logging in
       // again wouldn't fix that
       reason === "invalid_grant" ? "login" : "other",
     );
   }
-  const answer = await read(response, tokens);
+  const answer = await read(SERVICE, response, tokens);
   return {
     access: answer.access_token,
     refresh: answer.refresh_token,
@@ -167,7 +156,7 @@ async function requestTokens(
 export async function readPlayer(access: string): Promise<Playback | null> {
   const response = await ask(access, "/me/player");
   if (response.status === 204) return null;
-  const now = await read(response, player);
+  const now = await read(SERVICE, response, player);
   const found = now.item && toSong(now.item, now.context);
   return {
     playing: now.is_playing && found !== null,
@@ -180,7 +169,7 @@ export async function readPlayer(access: string): Promise<Playback | null> {
 
 export async function readLastSong(access: string): Promise<Found | null> {
   const response = await ask(access, "/me/player/recently-played?limit=1");
-  const { items } = await read(response, history);
+  const { items } = await read(SERVICE, response, history);
   return items[0] ? toSong(items[0].track, items[0].context) : null;
 }
 
@@ -205,7 +194,7 @@ async function readPictures(access: string, ids: string[]) {
   const known = ids.filter((id) => ID.test(id)).slice(0, 50);
   if (known.length === 0) return new Map<string, string | null>();
   const response = await ask(access, `/artists?ids=${known.join(",")}`);
-  const answer = await read(response, artists);
+  const answer = await read(SERVICE, response, artists);
   return new Map(
     answer.artists
       .filter((artist) => artist !== null)
@@ -221,7 +210,7 @@ async function readPlaylist(access: string, id: string | null) {
   );
   // Spotify keeps some to itself, including many of the ones it makes
   if (response.status === 403 || response.status === 404) return null;
-  const answer = await read(response, playlist);
+  const answer = await read(SERVICE, response, playlist);
   const url = answer.external_urls.spotify;
   if (!answer.public || !url) return null;
   const picture = pickImage(answer.images ?? [], 160);
@@ -260,40 +249,7 @@ function pickImage(all: z.infer<typeof images>, wide: number) {
 }
 
 function ask(access: string, path: string) {
-  return send(API + path, { headers: { authorization: `Bearer ${access}` } });
-}
-
-async function send(url: string, options: RequestInit) {
-  const response = await fetch(url, {
-    ...options,
-    signal: AbortSignal.timeout(5000),
-  }).catch(() => {
-    throw new SpotifyError("couldn't reach spotify");
+  return send(SERVICE, API + path, {
+    headers: { authorization: `Bearer ${access}` },
   });
-  if (response.status === 429) {
-    const seconds = Number(response.headers.get("retry-after")) || 60;
-    throw new SpotifyError(
-      "spotify asked us to slow down",
-      "other",
-      seconds * 1000,
-    );
-  }
-  return response;
-}
-
-async function read<Schema extends z.ZodType>(
-  response: Response,
-  schema: Schema,
-): Promise<z.infer<Schema>> {
-  if (response.status === 401) {
-    throw new SpotifyError("spotify didn't accept the login", "login");
-  }
-  if (!response.ok) {
-    throw new SpotifyError(`spotify answered ${response.status}`);
-  }
-  const answer = schema.safeParse(await response.json().catch(() => null));
-  if (!answer.success) {
-    throw new SpotifyError("spotify's answer wasn't in the shape we expected");
-  }
-  return answer.data;
 }
