@@ -52,7 +52,10 @@ export async function savePhotoFiles(
   return { width: info.width, height: info.height };
 }
 
-export async function deletePhotoFiles(env: Env, fingerprint: string) {
+export async function deletePublicFiles(env: Env, fingerprint: string) {
   await env.PHOTOS.delete(SIZES.map((size) => publicName(fingerprint, size)));
+}
+
+export async function deletePrivateCopy(env: Env, fingerprint: string) {
   await env.ORIGINALS.delete(originalName(fingerprint));
 }

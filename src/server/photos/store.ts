@@ -30,12 +30,19 @@ export async function listPhotos(db: D1Database): Promise<Photo[]> {
   return results;
 }
 
-/** the fingerprint of every photo we've saved, by its iCloud ID */
-export async function savedFingerprints(db: D1Database) {
+export interface SavedPhoto {
+  id: string;
+  fingerprint: string;
+  /** when it left the album, or null if it's still there */
+  removedAt: number | null;
+}
+
+/** every photo we've saved, including ones that recently left the album */
+export async function savedPhotos(db: D1Database) {
   const { results } = await db
-    .prepare("SELECT id, fingerprint FROM photos")
-    .all<{ id: string; fingerprint: string }>();
-  return new Map(results.map((row) => [row.id, row.fingerprint]));
+    .prepare("SELECT id, fingerprint, removed_at AS removedAt FROM photos")
+    .all<SavedPhoto>();
+  return results;
 }
 
 interface SyncedPhoto {
@@ -47,21 +54,35 @@ interface SyncedPhoto {
 }
 
 /**
- * adds a photo, or updates one that was edited. an edit keeps its alt text, but
- * its focal point needs another look because the photo may have been cropped
+ * adds a photo, or updates one that was edited or has come back. it keeps its alt
+ * text, but an edited photo's focal point needs another look in case it was cropped
  */
 export async function savePhoto(db: D1Database, photo: SyncedPhoto) {
-  await db
+  // a photo that was taken out and added again gets a new ID, so look for one
+  // with the same contents
+  const comeBack = db
+    .prepare(
+      `UPDATE photos SET id = ?1
+      WHERE id = (
+        SELECT id FROM photos
+        WHERE fingerprint = ?2 AND removed_at IS NOT NULL
+        ORDER BY removed_at DESC LIMIT 1
+      ) AND NOT EXISTS (SELECT 1 FROM photos WHERE id = ?1)`,
+    )
+    .bind(photo.id, photo.fingerprint);
+  const save = db
     .prepare(
       `INSERT INTO photos (id, fingerprint, width, height, taken_at, synced_at)
       VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET
+        focal_needs_review =
+          focal_needs_review OR photos.fingerprint <> excluded.fingerprint,
         fingerprint = excluded.fingerprint,
         width = excluded.width,
         height = excluded.height,
         taken_at = excluded.taken_at,
         synced_at = excluded.synced_at,
-        focal_needs_review = 1`,
+        removed_at = NULL`,
     )
     .bind(
       photo.id,
@@ -70,6 +91,17 @@ export async function savePhoto(db: D1Database, photo: SyncedPhoto) {
       photo.height,
       photo.takenAt,
       Date.now(),
-    )
+    );
+  await db.batch([comeBack, save]);
+}
+
+export async function markRemoved(db: D1Database, id: string) {
+  await db
+    .prepare("UPDATE photos SET removed_at = ? WHERE id = ?")
+    .bind(Date.now(), id)
     .run();
+}
+
+export async function forgetPhoto(db: D1Database, id: string) {
+  await db.prepare("DELETE FROM photos WHERE id = ?").bind(id).run();
 }

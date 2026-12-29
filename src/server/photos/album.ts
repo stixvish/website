@@ -44,6 +44,8 @@ export interface AlbumPhoto {
 
 export interface Album {
   photos: AlbumPhoto[];
+  /** the ID of everything in the album, even what we can't use */
+  ids: Set<string>;
   /** photos we couldn't use, such as ones that are still uploading */
   skipped: number;
 }
@@ -227,10 +229,11 @@ function safeName(checksum: string) {
 
 export async function readAlbum(link: string): Promise<Album> {
   const records = await readRecords(link);
+  const items = [...records.values()].filter(isPhoto);
   const photos: AlbumPhoto[] = [];
   let skipped = 0;
 
-  for (const item of [...records.values()].filter(isPhoto)) {
+  for (const item of items) {
     const info = details.safeParse(valuesOf(item));
     const original = records.get(info.data?.masterRef.recordName ?? "");
     if (!info.success || !original) {
@@ -262,7 +265,11 @@ export async function readAlbum(link: string): Promise<Album> {
   if (photos.length === 0 && skipped > 0) {
     throw new AlbumError("none of the album's photos could be read");
   }
-  return { photos, skipped };
+  return {
+    photos,
+    ids: new Set(items.map((item) => item.recordName)),
+    skipped,
+  };
 }
 
 export async function downloadPhoto({ url, bytes }: AlbumPhoto) {
