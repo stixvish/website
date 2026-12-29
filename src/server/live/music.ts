@@ -18,6 +18,8 @@ const DAY = 24 * 60 * 60 * SECOND;
 const EVERY = 30 * SECOND;
 /** a song counts as playing for this long after we last saw it */
 const FRESH_FOR = 60 * SECOND;
+/** a playlist's picture stops working within a day, so we get it again */
+const DETAILS_LAST = 60 * 60 * SECOND;
 /** Spotify ends every login after 180 days, and using it doesn't extend that */
 const LOGIN_LASTS = 180 * DAY;
 /** change this when `Saved` changes, so old data isn't read as the new kind */
@@ -43,6 +45,7 @@ interface Saved {
   song: Song | null;
   /** which song and playlist we've already looked up */
   described: string | null;
+  describedAt: number;
   position: number;
   length: number;
   checkedAt: number;
@@ -55,6 +58,7 @@ const nothing: Saved = {
   playing: false,
   song: null,
   described: null,
+  describedAt: 0,
   position: 0,
   length: 0,
   checkedAt: 0,
@@ -240,12 +244,16 @@ async function look(access: string, before: Saved): Promise<Saved> {
   };
 }
 
-/** looks up the pictures and playlist once for each song, not on every check */
+/** looks up the pictures and playlist for a new song, then once an hour */
 async function describe(access: string, found: Found, before: Saved) {
   const key = [found.song.url, found.playlistId].join(" ");
-  if (before.described === key) return { song: before.song, described: key };
+  const now = Date.now();
+  if (before.described === key && now < before.describedAt + DETAILS_LAST) {
+    return { song: before.song };
+  }
   try {
-    return { song: await addDetails(access, found), described: key };
+    const song = await addDetails(access, found);
+    return { song, described: key, describedAt: now };
   } catch (error) {
     // the song still shows without them, and the next check tries again
     console.error("spotify details failed:", explain(error));

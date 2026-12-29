@@ -45,7 +45,11 @@ export class FakeSpotify {
   /** what's playing. null means nothing is open */
   player: unknown = null;
   lastPlayed: string | null = "older-song";
-  playlist: object = { name: "good songs", public: true };
+  playlist: object = {
+    name: "good songs",
+    public: true,
+    images: [{ url: "https://i.scdn.co/image/playlist", width: null }],
+  };
   /** answers questions about artists and playlists with this instead */
   brokenDetails: Response | null = null;
   /** answers every question about music with this instead */

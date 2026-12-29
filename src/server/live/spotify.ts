@@ -90,6 +90,7 @@ const playlist = z.object({
   name: z.string(),
   public: z.boolean().nullable(),
   external_urls: links,
+  images: images.nullish(),
 });
 const tokens = z.object({
   access_token: z.string(),
@@ -216,13 +217,15 @@ async function readPlaylist(access: string, id: string | null) {
   if (!id) return null;
   const response = await ask(
     access,
-    `/playlists/${id}?fields=name,public,external_urls`,
+    `/playlists/${id}?fields=name,public,external_urls,images`,
   );
   // Spotify keeps some to itself, including many of the ones it makes
   if (response.status === 403 || response.status === 404) return null;
   const answer = await read(response, playlist);
   const url = answer.external_urls.spotify;
-  return answer.public && url ? { name: answer.name, url } : null;
+  if (!answer.public || !url) return null;
+  const picture = pickImage(answer.images ?? [], 160);
+  return { name: answer.name, url, picture };
 }
 
 function toSong(

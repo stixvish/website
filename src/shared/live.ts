@@ -19,7 +19,14 @@ export interface Song {
   art: string | null;
   url: string;
   /** only a public one, because a private one's name is nobody's business */
-  playlist: { name: string; url: string } | null;
+  playlist: Playlist | null;
+}
+
+export interface Playlist {
+  name: string;
+  url: string;
+  /** Spotify's address for this only works for a few hours */
+  picture: string | null;
 }
 
 export interface Artist {

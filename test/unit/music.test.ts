@@ -128,6 +128,29 @@ test("links the playlist it's playing from", async () => {
   expect((await music()).song?.playlist).toEqual({
     name: "good songs",
     url: "https://open.spotify.com/v1/playlists/abc123",
+    picture: "https://i.scdn.co/image/playlist",
+  });
+});
+
+test("gets the playlist's picture again before it stops working", async () => {
+  spotify.player = fakePlayer("song", from("playlist"));
+  await logIn();
+  const picture = async () => (await music()).song?.playlist?.picture;
+  const images = [{ url: "https://i.scdn.co/image/newer", width: 300 }];
+  spotify.playlist = { name: "good songs", public: true, images };
+  later(59 * 60 * SECOND);
+  expect(await picture()).toBe("https://i.scdn.co/image/playlist");
+  later(60 * SECOND);
+  expect(await picture()).toBe("https://i.scdn.co/image/newer");
+});
+
+test("shows a playlist that has no picture", async () => {
+  spotify.playlist = { name: "empty", public: true, images: null };
+  spotify.player = fakePlayer("song", from("playlist"));
+  await logIn();
+  expect((await music()).song?.playlist).toMatchObject({
+    name: "empty",
+    picture: null,
   });
 });
 
