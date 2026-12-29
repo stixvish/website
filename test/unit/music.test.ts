@@ -78,10 +78,18 @@ test("shows the song that's playing, and only what a card needs", async () => {
     status: "playing",
     song: {
       title: "new-song",
-      artists: ["the made ups", "nobody"],
+      artists: [
+        {
+          name: "the made ups",
+          url: "https://open.spotify.com/artist/artist1",
+          picture: "https://i.scdn.co/image/artist-160",
+        },
+        { name: "nobody", url: null, picture: null },
+      ],
       album: "not an album",
       art: "https://i.scdn.co/image/300",
       url: "https://open.spotify.com/track/new-song",
+      playlist: null,
     },
     progress: { position: 50_000, length: 200_000, checkedAt: Date.now() },
   });
@@ -110,6 +118,65 @@ test.each([
   });
 });
 
+const from = (type: string, id = "abc123") => ({
+  context: { type, uri: `spotify:${type}:${id}` },
+});
+
+test("links the playlist it's playing from", async () => {
+  spotify.player = fakePlayer("song", from("playlist"));
+  await logIn();
+  expect((await music()).song?.playlist).toEqual({
+    name: "good songs",
+    url: "https://open.spotify.com/v1/playlists/abc123",
+  });
+});
+
+test.each([
+  ["private", { name: "secret plans", public: false }],
+  ["not clearly public", { name: "secret plans", public: null }],
+])("never names a playlist that's %s", async (_, playlist) => {
+  spotify.playlist = playlist;
+  spotify.player = fakePlayer("song", from("playlist"));
+  await logIn();
+  expect(await music()).toMatchObject({
+    status: "playing",
+    song: { title: "song", playlist: null },
+  });
+  expect(JSON.stringify(await hub.getState())).not.toContain("secret");
+});
+
+test("shows no playlist for an album, or an ID that looks wrong", async () => {
+  for (const context of [from("album"), from("playlist", "../me")]) {
+    spotify.requests = [];
+    spotify.player = fakePlayer(crypto.randomUUID(), context);
+    await logIn();
+    expect((await music()).song?.playlist).toBeNull();
+    expect(spotify.requests.join()).not.toContain("/playlists/");
+  }
+});
+
+test("still shows the song when spotify won't share the playlist", async () => {
+  spotify.brokenDetails = new Response(null, { status: 404 });
+  spotify.player = fakePlayer("song", from("playlist"));
+  await logIn();
+  expect(await music()).toMatchObject({
+    status: "playing",
+    song: { title: "song", playlist: null },
+  });
+});
+
+test("tries again for the pictures if they didn't load", async () => {
+  spotify.brokenDetails = new Response(null, { status: 500 });
+  spotify.player = fakePlayer("song");
+  await logIn();
+  const picture = async () => (await music()).song?.artists[0]?.picture;
+  expect(await title()).toBe("song");
+  expect(await picture()).toBeNull();
+  spotify.brokenDetails = null;
+  later(30 * SECOND);
+  expect(await picture()).toBe("https://i.scdn.co/image/artist-160");
+});
+
 test("never shows a private session", async () => {
   spotify.player = fakePlayer("before");
   await logIn();
@@ -129,13 +196,15 @@ test("asks spotify once, however many people visit", async () => {
   later(30 * SECOND);
   spotify.requests = [];
   spotify.player = fakePlayer("new-song");
+  const once = ["/v1/me/player", "/v1/artists"];
   await Promise.all([music(), music(), music()]);
   later(29 * SECOND);
   await music();
-  expect(spotify.requests).toEqual(["/v1/me/player"]);
+  expect(spotify.requests).toEqual(once);
   later(1 * SECOND);
   await music();
-  expect(spotify.requests).toHaveLength(2);
+  // it's the same song, so there's nothing new to look up about it
+  expect(spotify.requests).toEqual([...once, "/v1/me/player"]);
 });
 
 test("checks again just after a song ends", async () => {

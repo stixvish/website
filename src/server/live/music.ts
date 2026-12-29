@@ -1,5 +1,6 @@
 import type { Music, Song } from "../../shared/live";
 import {
+  addDetails,
   finishLogin,
   loginPage,
   readLastSong,
@@ -7,6 +8,7 @@ import {
   refreshTokens,
   SpotifyError,
   type App,
+  type Found,
   type Tokens,
 } from "./spotify";
 
@@ -18,6 +20,8 @@ const EVERY = 30 * SECOND;
 const FRESH_FOR = 60 * SECOND;
 /** Spotify ends every login after 180 days, and using it doesn't extend that */
 const LOGIN_LASTS = 180 * DAY;
+/** change this when `Saved` changes, so old data isn't read as the new kind */
+const SAVED = "music-2";
 /** how long I have to finish logging in */
 const LOGIN_WINDOW = 10 * 60 * SECOND;
 
@@ -37,6 +41,8 @@ interface LoginAttempt {
 interface Saved {
   playing: boolean;
   song: Song | null;
+  /** which song and playlist we've already looked up */
+  described: string | null;
   position: number;
   length: number;
   checkedAt: number;
@@ -48,6 +54,7 @@ interface Saved {
 const nothing: Saved = {
   playing: false,
   song: null,
+  described: null,
   position: 0,
   length: 0,
   checkedAt: 0,
@@ -200,11 +207,11 @@ export class MusicSource {
   }
 
   async #saved() {
-    return (await this.storage.get<Saved>("music")) ?? nothing;
+    return (await this.storage.get<Saved>(SAVED)) ?? nothing;
   }
 
   #save(saved: Saved) {
-    return this.storage.put("music", saved);
+    return this.storage.put(SAVED, saved);
   }
 }
 
@@ -212,26 +219,39 @@ async function look(access: string, before: Saved): Promise<Saved> {
   const playback = await readPlayer(access);
   const checkedAt = Date.now();
   const after = { ...before, checkedAt, failures: 0 };
+  const soon = checkedAt + EVERY;
 
   // the song from before the private session is still fine to show
-  if (playback?.hidden) {
-    return { ...after, playing: false, nextCheck: checkedAt + EVERY };
-  }
-  if (!playback?.playing) {
-    const song = playback?.song ?? (await readLastSong(access)) ?? before.song;
-    return { ...after, playing: false, song, nextCheck: checkedAt + EVERY };
-  }
-  const { song, position, length } = playback;
-  // checks again just after the song ends, so the next one shows up quickly
-  const wait = Math.min(EVERY, Math.max(length - position, 0) + 3 * SECOND);
+  if (playback?.hidden) return { ...after, playing: false, nextCheck: soon };
+
+  const found = playback?.found ?? (await readLastSong(access));
+  const details = found && (await describe(access, found, before));
+  const next = { ...after, ...details };
+  // checks again just after a song ends, so the next one shows up quickly
+  const left = playback?.playing
+    ? Math.max(playback.length - playback.position, 0) + 3 * SECOND
+    : EVERY;
   return {
-    ...after,
-    playing: true,
-    song,
-    position,
-    length,
-    nextCheck: checkedAt + wait,
+    ...next,
+    playing: playback?.playing ?? false,
+    position: playback?.position ?? 0,
+    length: playback?.length ?? 0,
+    nextCheck: checkedAt + Math.max(Math.min(EVERY, left), details?.wait ?? 0),
   };
+}
+
+/** looks up the pictures and playlist once for each song, not on every check */
+async function describe(access: string, found: Found, before: Saved) {
+  const key = [found.song.url, found.playlistId].join(" ");
+  if (before.described === key) return { song: before.song, described: key };
+  try {
+    return { song: await addDetails(access, found), described: key };
+  } catch (error) {
+    // the song still shows without them, and the next check tries again
+    console.error("spotify details failed:", explain(error));
+    const wait = error instanceof SpotifyError ? error.wait : 0;
+    return { song: found.song, described: null, wait };
+  }
 }
 
 function needsLogin(error: unknown) {

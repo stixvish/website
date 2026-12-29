@@ -31,7 +31,29 @@
       <img src={song.art} alt="" width="160" referrerpolicy="no-referrer" />
     {/if}
     <h2>{song.title}</h2>
-    <p>{song.artists.join(", ")}, on {song.album}</p>
+    <ul>
+      {#each song.artists as artist, index (index)}
+        <li>
+          {#if artist.picture}
+            <img
+              src={artist.picture}
+              alt=""
+              width="48"
+              referrerpolicy="no-referrer"
+            />
+          {/if}
+          {#if artist.url}
+            <a href={artist.url}>{artist.name}</a>
+          {:else}
+            {artist.name}
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    <p>on {song.album}</p>
+    {#if song.playlist}
+      <p>from <a href={song.playlist.url}>{song.playlist.name}</a></p>
+    {/if}
     {#if progress && position !== null}
       <progress aria-label="how far in" value={position} max={progress.length}
       ></progress>
