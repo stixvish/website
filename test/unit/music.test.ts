@@ -249,6 +249,7 @@ test("keeps the login when only the app's secret is wrong", async () => {
   later(HOUR);
   await music();
   expect((await hub.spotifyStatus()).endsAt).not.toBeNull();
+  expect(errors.mock.lastCall?.join(" ")).toContain("invalid_client");
 });
 
 test("knows when the login ends, and refreshing doesn't move it", async () => {

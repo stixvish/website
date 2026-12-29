@@ -71,6 +71,16 @@ const tokens = z.object({
   expires_in: z.number(),
 });
 
+// only the reasons we know, so nothing unexpected ends up in the logs
+const refusal = z.object({
+  error: z.enum([
+    "invalid_client",
+    "invalid_grant",
+    "invalid_request",
+    "unauthorized_client",
+  ]),
+});
+
 /** where to send me to log in. `state` proves the answer is to our question */
 export function loginPage(app: App, redirect: string, state: string) {
   const query = new URLSearchParams({
@@ -108,15 +118,14 @@ async function requestTokens(
     headers: { authorization: `Basic ${btoa(`${app.id}:${app.secret}`)}` },
     body: new URLSearchParams(body),
   });
-  if (response.status === 400) {
-    const { error } = z
-      .object({ error: z.string() })
-      .catch({ error: "" })
-      .parse(await response.json().catch(() => null));
+  if (response.status === 400 || response.status === 401) {
+    const answer = refusal.safeParse(await response.json().catch(() => null));
+    const reason = answer.data?.error;
     throw new SpotifyError(
-      "spotify refused the login",
-      // the ID or secret being wrong isn't something a new login can fix
-      error === "invalid_grant" ? "login" : "other",
+      `spotify refused the login: ${reason ?? "unknown reason"}`,
+      // "invalid_client" means the app's ID or secret is wrong, and logging in
+      // again wouldn't fix that
+      reason === "invalid_grant" ? "login" : "other",
     );
   }
   const answer = await read(response, tokens);
