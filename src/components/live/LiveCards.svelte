@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { LiveFeed } from "./feed.svelte";
+  import GameCard from "./GameCard.svelte";
   import MusicCard from "./MusicCard.svelte";
 
   const feed = new LiveFeed();
@@ -9,4 +10,5 @@
 
 {#if feed.state}
   <MusicCard music={feed.state.music} clockAhead={feed.clockAhead} />
+  <GameCard games={feed.state.games} />
 {/if}

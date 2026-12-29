@@ -1,11 +1,17 @@
 import { DurableObject } from "cloudflare:workers";
 import type { LiveState } from "../../shared/live";
+import { GamesSource } from "./games";
 import { MusicSource } from "./music";
+
+/** how long a new page waits for fresh answers before it gets what we have */
+const PATIENCE = 1500;
 
 /** collects live data and sends it to open pages. there is only one, named
  * "main", so the services see the same traffic however many people visit */
 export class LiveHub extends DurableObject<Env> {
   readonly #music = new MusicSource(this.ctx.storage, this.env);
+  readonly #games = new GamesSource(this.ctx.storage, this.env);
+  readonly #sources = [this.#music, this.#games];
 
   /** opens a connection to a page. the hub can sleep while it stays open */
   override fetch() {
@@ -16,8 +22,8 @@ export class LiveHub extends DurableObject<Env> {
   }
 
   async getState(): Promise<LiveState> {
-    await this.#music.checkIfDue();
-    return { now: Date.now(), music: await this.#music.current() };
+    await this.#check();
+    return this.#current();
   }
 
   /** runs when the next check is due */
@@ -42,19 +48,49 @@ export class LiveHub extends DurableObject<Env> {
   }
 
   async #welcome(page: WebSocket) {
-    send(page, await this.getState());
+    const checks = this.#check();
+    let isLate = false;
+    await Promise.race([
+      checks,
+      new Promise<void>((done) => {
+        setTimeout(() => {
+          isLate = true;
+          done();
+        }, PATIENCE);
+      }),
+    ]);
+    // one slow service shouldn't hold up the others
+    send(page, await this.#current());
+    await checks;
+    if (isLate) send(page, await this.#current());
     await this.#planNextCheck();
   }
 
   async #update() {
-    const state = await this.getState();
+    await this.#check();
+    const state = await this.#current();
     for (const page of this.ctx.getWebSockets()) send(page, state);
     await this.#planNextCheck();
   }
 
+  async #check() {
+    await Promise.all(this.#sources.map((source) => source.checkIfDue()));
+  }
+
+  async #current(): Promise<LiveState> {
+    return {
+      now: Date.now(),
+      music: await this.#music.current(),
+      games: await this.#games.current(),
+    };
+  }
+
   async #planNextCheck() {
-    const next = await this.#music.nextCheck();
-    if (next !== null) await this.ctx.storage.setAlarm(next);
+    const times = await Promise.all(
+      this.#sources.map((source) => source.nextCheck()),
+    );
+    const known = times.filter((time) => time !== null);
+    if (known.length > 0) await this.ctx.storage.setAlarm(Math.min(...known));
   }
 }
 

@@ -6,11 +6,12 @@ import {
   readLastSong,
   readPlayer,
   refreshTokens,
-  SpotifyError,
   type App,
   type Found,
   type Tokens,
 } from "./spotify";
+import { explain, ServiceError } from "./service";
+import { Source, type Checked } from "./source";
 
 const SECOND = 1000;
 const DAY = 24 * 60 * 60 * SECOND;
@@ -22,8 +23,6 @@ const FRESH_FOR = 60 * SECOND;
 const DETAILS_LAST = 60 * 60 * SECOND;
 /** Spotify ends every login after 180 days, and using it doesn't extend that */
 const LOGIN_LASTS = 180 * DAY;
-/** change this when `Saved` changes, so old data isn't read as the new kind */
-const SAVED = "music-2";
 /** how long I have to finish logging in */
 const LOGIN_WINDOW = 10 * 60 * SECOND;
 
@@ -40,7 +39,7 @@ interface LoginAttempt {
   startedAt: number;
 }
 
-interface Saved {
+interface Saved extends Checked {
   playing: boolean;
   song: Song | null;
   /** which song and playlist we've already looked up */
@@ -48,10 +47,6 @@ interface Saved {
   describedAt: number;
   position: number;
   length: number;
-  checkedAt: number;
-  nextCheck: number;
-  /** in a row. one can be bad luck, so it takes two to call it down */
-  failures: number;
 }
 
 const nothing: Saved = {
@@ -66,24 +61,24 @@ const nothing: Saved = {
   failures: 0,
 };
 
-/** keeps track of what i'm listening to. the live hub owns the only one */
-export class MusicSource {
-  #checking: Promise<void> | null = null;
+/** keeps track of what i'm listening to */
+export class MusicSource extends Source<Saved> {
+  protected readonly service = "spotify";
+  protected readonly savedAs = "music-2";
+  protected readonly nothing = nothing;
+  protected readonly every = EVERY;
 
-  constructor(
-    private readonly storage: DurableObjectStorage,
-    private readonly env: Env,
-  ) {}
+  protected async canCheck() {
+    return this.#app !== null && (await this.#login()) !== undefined;
+  }
 
-  /** when to check next, or null if there's no login to check with */
-  async nextCheck() {
-    if (!this.#app || !(await this.#login())) return null;
-    return (await this.#saved()).nextCheck;
+  protected look(before: Saved) {
+    return this.#withLogin((access) => look(access, before));
   }
 
   /** what a page is allowed to know */
   async current(): Promise<Music> {
-    const saved = await this.#saved();
+    const saved = await this.saved();
     const lostLogin = saved.checkedAt > 0 && !(await this.#login());
     if (lostLogin || saved.failures > 1) {
       return { status: "down", song: saved.song, progress: null };
@@ -97,17 +92,6 @@ export class MusicSource {
       song,
       progress: { position, length, checkedAt },
     };
-  }
-
-  /** asks Spotify what's playing, unless we asked a moment ago */
-  async checkIfDue() {
-    const next = await this.nextCheck();
-    if (next === null || Date.now() < next) return;
-    // everyone who arrives during a check waits for the same one
-    this.#checking ??= this.#check().finally(() => {
-      this.#checking = null;
-    });
-    await this.#checking;
   }
 
   /** returns the address to log in at */
@@ -133,8 +117,8 @@ export class MusicSource {
       console.error("spotify login failed:", explain(error));
       return false;
     }
-    const saved = await this.#saved();
-    await this.#save({ ...saved, nextCheck: 0, failures: 0 });
+    const saved = await this.saved();
+    await this.save({ ...saved, nextCheck: 0, failures: 0 });
     return true;
   }
 
@@ -146,27 +130,9 @@ export class MusicSource {
     };
   }
 
-  async #check() {
-    const saved = await this.#saved();
-    try {
-      await this.#save(await this.#withLogin((access) => look(access, saved)));
-    } catch (error) {
-      console.error("spotify check failed:", explain(error));
-      const failures = saved.failures + 1;
-      // waits longer each time, up to about 8 minutes
-      const backoff = EVERY * 2 ** Math.min(failures - 1, 4);
-      const wait = error instanceof SpotifyError ? error.wait : 0;
-      await this.#save({
-        ...saved,
-        failures,
-        nextCheck: Date.now() + Math.max(backoff, wait),
-      });
-    }
-  }
-
   async #withLogin<Result>(job: (access: string) => Promise<Result>) {
     const login = await this.#login();
-    if (!this.#app || !login) throw new SpotifyError("not logged in", "login");
+    if (!this.#app || !login) throw new ServiceError("not logged in", "login");
     if (Date.now() < login.expiresAt - 60 * SECOND) {
       try {
         return await job(login.access);
@@ -209,14 +175,6 @@ export class MusicSource {
     const login: Login = { access, refresh, expiresAt, since };
     return this.storage.put("spotify", login);
   }
-
-  async #saved() {
-    return (await this.storage.get<Saved>(SAVED)) ?? nothing;
-  }
-
-  #save(saved: Saved) {
-    return this.storage.put(SAVED, saved);
-  }
 }
 
 async function look(access: string, before: Saved): Promise<Saved> {
@@ -257,17 +215,11 @@ async function describe(access: string, found: Found, before: Saved) {
   } catch (error) {
     // the song still shows without them, and the next check tries again
     console.error("spotify details failed:", explain(error));
-    const wait = error instanceof SpotifyError ? error.wait : 0;
+    const wait = error instanceof ServiceError ? error.wait : 0;
     return { song: found.song, described: null, wait };
   }
 }
 
 function needsLogin(error: unknown) {
-  return error instanceof SpotifyError && error.reason === "login";
-}
-
-/** our own messages are safe to log. others could include a token */
-function explain(error: unknown) {
-  if (error instanceof SpotifyError) return error.message;
-  return error instanceof Error ? error.name : "unknown error";
+  return error instanceof ServiceError && error.reason === "login";
 }

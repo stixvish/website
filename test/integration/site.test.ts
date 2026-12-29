@@ -1,9 +1,21 @@
 import { createTestServer } from "@cloudflare/test-server";
+import { bindings } from "cf/config";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 // runs the real build, so `pnpm build` has to come first
 const server = createTestServer({
-  workers: [{ projectDir: "./" }],
+  workers: [
+    {
+      projectDir: "./",
+      // blank, so tests never use my real keys to reach a real service
+      envOverrides: {
+        ALBUM_LINK: bindings.text(""),
+        SPOTIFY_ID: bindings.text(""),
+        SPOTIFY_SECRET: bindings.text(""),
+        XBOX_KEY: bindings.text(""),
+      },
+    },
+  ],
   remoteBindings: false,
 });
 
@@ -26,6 +38,7 @@ test("the API reaches the live hub", async () => {
   expect(await response.json()).toEqual({
     now: expect.any(Number),
     music: { status: "recent", song: null, progress: null },
+    games: { status: "recent", game: null },
   });
 });
 
