@@ -270,7 +270,6 @@
   main {
     display: grid;
     grid-area: main;
-    align-content: safe center;
     min-height: 0;
     overflow: hidden auto;
   }

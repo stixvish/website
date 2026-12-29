@@ -195,6 +195,8 @@
     isolation: isolate;
     place-items: center;
     padding: 3.5rem 0;
+    /* the tilted corners would count as extra height and add a scroll bar */
+    overflow: clip;
   }
 
   .polaroid {
