@@ -162,7 +162,7 @@
       >
         <img class="gray" src={draft.image} alt="" draggable="false" />
         <img
-          class={["color", { drained: draft.photo.hidden }]}
+          class={["color", { drained: draft.wantsHidden }]}
           src={draft.image}
           alt={draft.altText}
           draggable="false"
@@ -247,8 +247,8 @@
   .color {
     position: absolute;
     inset: 0;
-    mask: linear-gradient(transparent 34%, #000 58%) 0 100% / 100% 300%;
-    transition: mask-position 1.8s cubic-bezier(0.5, 0, 0.3, 1);
+    mask: linear-gradient(transparent 42%, #000 66%) 0 100% / 100% 300%;
+    transition: mask-position 1.8s cubic-bezier(0.35, 0.2, 0.6, 1);
   }
 
   .drained {

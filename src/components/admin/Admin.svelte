@@ -99,7 +99,12 @@
     const changing = draft;
     const hidden = !changing.photo.hidden;
     message = hidden ? "hiding" : "putting it back. this takes a few seconds";
-    if (!(await put("visibility", { hidden }))) return;
+    // the color moves right away, and goes back if this fails
+    changing.wantsHidden = hidden;
+    if (!(await put("visibility", { hidden }))) {
+      changing.wantsHidden = !hidden;
+      return;
+    }
     changing.photo = { ...changing.photo, hidden };
     message = hidden ? "hidden from the site" : "no longer hidden";
   }

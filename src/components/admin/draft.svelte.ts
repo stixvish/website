@@ -6,12 +6,15 @@ export class Draft {
   altText = $state("");
   focalX = $state(50);
   focalY = $state(50);
+  /** what was asked for. `photo.hidden` only changes once the server agrees */
+  wantsHidden = $state(false);
 
   constructor(photo: AdminPhoto) {
     this.photo = photo;
     this.altText = photo.altText ?? "";
     this.focalX = photo.focalX;
     this.focalY = photo.focalY;
+    this.wantsHidden = photo.hidden;
   }
 
   get changed() {
