@@ -32,7 +32,9 @@ admin.use(async (c, next) => {
     return c.json({ error: "changes have to come from this site" }, 403);
   }
   await next();
-  c.header("cache-control", "private, no-store");
+  if (!c.res.headers.has("cache-control")) {
+    c.header("cache-control", "private, no-store");
+  }
 });
 
 admin.get("/photos", async (c) => c.json(await listForAdmin(c.env.DB)));
@@ -42,6 +44,8 @@ admin.get("/images/:fingerprint", async (c) => {
   if (!image) return c.notFound();
   return c.body(image.body, 200, {
     "content-type": image.httpMetadata?.contentType ?? "image/jpeg",
+    // a photo's fingerprint changes when the photo does, so my browser can keep it
+    "cache-control": "private, max-age=86400",
   });
 });
 
