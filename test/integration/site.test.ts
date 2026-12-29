@@ -36,7 +36,7 @@ test("the schedule wakes the photo sync", async () => {
   expect(result.outcome).toBe("ok");
 });
 
-test.each(["/api/admin/photos", "/api/admin/images/a"])(
+test.each(["/admin", "/api/admin/photos", "/api/admin/images/a"])(
   "%s is closed to anyone who isn't logged in",
   async (path) => {
     const response = await server.fetch(path);
