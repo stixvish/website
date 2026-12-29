@@ -120,6 +120,8 @@ export async function forgetPhoto(db: D1Database, id: string) {
 export interface AdminPhoto {
   id: string;
   fingerprint: string;
+  width: number;
+  height: number;
   altText: string | null;
   focalX: number;
   focalY: number;
@@ -134,6 +136,8 @@ export async function listForAdmin(db: D1Database): Promise<AdminPhoto[]> {
       `SELECT
         id,
         fingerprint,
+        width,
+        height,
         alt_text AS altText,
         focal_x AS focalX,
         focal_y AS focalY,

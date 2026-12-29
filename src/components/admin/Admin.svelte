@@ -1,0 +1,344 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import type { AdminPhoto } from "../../server/photos/store";
+  import type { SyncResult } from "../../server/photos/sync";
+  import CropPreview from "./CropPreview.svelte";
+  import { Draft } from "./draft.svelte";
+  import PhotoPile from "./PhotoPile.svelte";
+  import Queue from "./Queue.svelte";
+
+  let drafts = $state.raw<Draft[]>([]);
+  let current = $state(0);
+  let message = $state("loading");
+  let busy = $state(false);
+
+  const draft = $derived(drafts[current]);
+  const live = $derived(
+    drafts.filter(({ photo }) => photo.altText && !photo.hidden).length,
+  );
+  // the photo being worked on, and up to three more underneath it
+  const pile = $derived(
+    [0, 1, 2, 3]
+      .slice(0, drafts.length)
+      .flatMap((step) => drafts[(current + step) % drafts.length] ?? []),
+  );
+
+  async function load() {
+    const response = await fetch("/api/admin/photos").catch(() => null);
+    if (!response?.ok) {
+      message = "couldn't load the photos. reload the page to log in again";
+      return false;
+    }
+    const photos: AdminPhoto[] = await response.json();
+    // keeps anything that's typed but not saved, and stays on the same photo
+    const unsaved = new Map(
+      drafts.filter((old) => old.changed).map((old) => [old.photo.id, old]),
+    );
+    const open = draft?.photo.id;
+    drafts = photos.map((photo) => {
+      const next = new Draft(photo);
+      const old = unsaved.get(photo.id);
+      if (old) {
+        next.altText = old.altText;
+        next.focalX = old.focalX;
+        next.focalY = old.focalY;
+      }
+      return next;
+    });
+    current = Math.max(
+      drafts.findIndex(({ photo }) => photo.id === open),
+      0,
+    );
+    message = "";
+    return true;
+  }
+
+  function go(step: number) {
+    if (drafts.length === 0) return;
+    current = (current + step + drafts.length) % drafts.length;
+    message = "";
+  }
+
+  async function put(path: string, body: object) {
+    if (!draft) return false;
+    busy = true;
+    const response = await fetch(
+      `/api/admin/photos/${encodeURIComponent(draft.photo.id)}/${path}`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    ).catch(() => null);
+    busy = false;
+    if (!response?.ok) message = "that didn't save. try again";
+    return response?.ok ?? false;
+  }
+
+  async function saveAndNext() {
+    if (!draft || busy) return;
+    const saving = draft;
+    const { altText, focalX, focalY } = saving;
+    if (!(await put("details", { altText, focalX, focalY }))) return;
+    saving.photo = {
+      ...saving.photo,
+      altText: altText.trim() || null,
+      focalX,
+      focalY,
+      focalNeedsReview: false,
+    };
+    go(1);
+    message = "saved";
+  }
+
+  async function toggleHidden() {
+    if (!draft || busy) return;
+    const changing = draft;
+    const hidden = !changing.photo.hidden;
+    message = hidden ? "hiding" : "putting it back. this takes a few seconds";
+    if (!(await put("visibility", { hidden }))) return;
+    changing.photo = { ...changing.photo, hidden };
+    message = hidden ? "hidden from the site" : "no longer hidden";
+  }
+
+  async function sync() {
+    busy = true;
+    message = "syncing. this can take half a minute";
+    const response = await fetch("/api/admin/sync", { method: "POST" }).catch(
+      () => null,
+    );
+    const result: SyncResult | null = response?.ok
+      ? await response.json()
+      : null;
+    const loaded = await load();
+    busy = false;
+    if (!loaded) return;
+    message = result
+      ? `${result.saved} new or edited, ${result.removed} removed, ${result.waiting} still to come`
+      : "that didn't work. a sync may already be running";
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    // the arrow keys move the cursor while typing
+    if ((event.target as HTMLElement).closest("textarea, input")) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === "ArrowRight") go(1);
+    if (event.key === "ArrowLeft") go(-1);
+  }
+
+  function onbeforeunload(event: BeforeUnloadEvent) {
+    if (drafts.some((item) => item.changed)) event.preventDefault();
+  }
+
+  onMount(load);
+</script>
+
+<svelte:window {onkeydown} {onbeforeunload} />
+
+<div class="admin">
+  <header>
+    <h1>photos</h1>
+    <p>{live} of {drafts.length} on the site</p>
+    <p role="status">{message}</p>
+    <button onclick={sync} disabled={busy}>sync now</button>
+  </header>
+
+  <nav aria-label="photos">
+    <Queue
+      {drafts}
+      {current}
+      onselect={(index) => {
+        current = index;
+        message = "";
+      }}
+    />
+  </nav>
+
+  <main>
+    {#if draft}
+      <PhotoPile {pile} onsave={saveAndNext} />
+      <div class="tools">
+        <button onclick={toggleHidden} disabled={busy}>
+          {draft.photo.hidden ? "show on the site" : "hide from the site"}
+        </button>
+        <button
+          onclick={() => {
+            draft.focalX = 50;
+            draft.focalY = 50;
+          }}
+        >
+          center the point
+        </button>
+      </div>
+    {:else if !message}
+      <p>no photos yet. try syncing</p>
+    {/if}
+  </main>
+
+  <aside>
+    {#if draft}<CropPreview {draft} />{/if}
+  </aside>
+
+  <footer>
+    <button onclick={() => go(-1)} disabled={!draft}>back</button>
+    <button class="main" onclick={saveAndNext} disabled={!draft || busy}>
+      save and next
+    </button>
+  </footer>
+</div>
+
+<style>
+  .admin {
+    --tallest: max(16rem, 100dvh - 22rem);
+    display: grid;
+    grid-template:
+      "header header header" auto
+      "nav main aside" 1fr
+      "nav footer aside" auto / 17rem minmax(0, 1fr) 21rem;
+    height: 100dvh;
+    color: #1b2430;
+    font:
+      1rem/1.5 system-ui,
+      sans-serif;
+    background: #e9edf2;
+  }
+
+  /* :where lets any component restyle its own buttons */
+  :global(:where(.admin button)) {
+    box-sizing: border-box;
+    min-height: 2.25rem;
+    padding: 0 0.875rem;
+    color: inherit;
+    font: inherit;
+    background: #fff;
+    border: 1px solid #a9b3bf;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  :global(:where(.admin button:disabled)) {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  :global(:where(.admin :focus-visible)) {
+    outline: 3px solid #2f7de1;
+    outline-offset: 2px;
+  }
+
+  header {
+    display: flex;
+    grid-area: header;
+    gap: 0.25rem 1.25rem;
+    align-items: center;
+    padding: 0.75rem 1.25rem;
+    background: #fff;
+    border-bottom: 1px solid #cfd6de;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+
+  header p {
+    margin: 0;
+    color: #55606e;
+  }
+
+  header [role="status"] {
+    flex: 1;
+    text-align: end;
+  }
+
+  nav {
+    display: grid;
+    grid-area: nav;
+    min-height: 0;
+    padding: 0.5rem;
+    border-inline-end: 1px solid #cfd6de;
+  }
+
+  main {
+    grid-area: main;
+    min-height: 0;
+    overflow: hidden auto;
+  }
+
+  .tools {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: center;
+    padding-bottom: 1rem;
+  }
+
+  aside {
+    grid-area: aside;
+    min-height: 0;
+    padding: 1.25rem;
+    overflow-y: auto;
+    border-inline-start: 1px solid #cfd6de;
+  }
+
+  footer {
+    display: flex;
+    grid-area: footer;
+    gap: 0.5rem;
+    justify-content: center;
+    padding: 0.75rem 1.25rem;
+    background: #fff;
+    border-top: 1px solid #cfd6de;
+  }
+
+  .main {
+    min-width: 14rem;
+    color: #fff;
+    background: #17375e;
+    border-color: #17375e;
+  }
+
+  @media (width < 64rem) {
+    .admin {
+      --tallest: 55dvh;
+      display: block;
+      height: auto;
+      min-height: 100dvh;
+      padding-bottom: 5rem;
+    }
+
+    header {
+      flex-wrap: wrap;
+    }
+
+    header [role="status"] {
+      flex-basis: 100%;
+      order: 1;
+      text-align: start;
+    }
+
+    header button {
+      margin-inline-start: auto;
+    }
+
+    nav {
+      border: 0;
+      border-bottom: 1px solid #cfd6de;
+    }
+
+    aside {
+      max-width: 30rem;
+      margin: auto;
+      border: 0;
+    }
+
+    footer {
+      position: fixed;
+      inset: auto 0 0;
+    }
+
+    .main {
+      flex: 1;
+      max-width: 24rem;
+    }
+  }
+</style>

@@ -1,6 +1,6 @@
 ---
 import { env } from "cloudflare:workers";
-import Admin from "../components/Admin.svelte";
+import Admin from "../components/admin/Admin.svelte";
 import { isAdmin } from "../server/admin/login";
 
 // runs on every request, so nobody can open it without logging in
@@ -19,9 +19,13 @@ Astro.response.headers.set("cache-control", "private, no-store");
     <meta name="viewport" content="width=device-width" />
     <meta name="robots" content="noindex" />
     <title>admin</title>
+    <style>
+      body {
+        margin: 0;
+      }
+    </style>
   </head>
   <body>
-    <h1>photos</h1>
     <Admin client:load />
   </body>
 </html>
