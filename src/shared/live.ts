@@ -3,6 +3,20 @@ export interface LiveState {
   /** the server's clock, because a visitor's could be wrong */
   now: number;
   music: Music;
+  games: Games;
+}
+
+export interface Games {
+  /** "down" means we can't reach Xbox, so the game is the last one we saw */
+  status: "playing" | "recent" | "down";
+  game: Game | null;
+}
+
+export interface Game {
+  title: string;
+  art: string | null;
+  url: string | null;
+  platform: "xbox";
 }
 
 export interface Music {

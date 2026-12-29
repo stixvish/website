@@ -48,13 +48,21 @@ export async function read<Schema extends z.ZodType>(
   if (!response.ok) {
     throw new ServiceError(`${service} answered ${response.status}`);
   }
-  const answer = schema.safeParse(await response.json().catch(() => null));
-  if (!answer.success) {
+  return check(service, await response.json().catch(() => null), schema);
+}
+
+export function check<Schema extends z.ZodType>(
+  service: string,
+  answer: unknown,
+  schema: Schema,
+): z.infer<Schema> {
+  const checked = schema.safeParse(answer);
+  if (!checked.success) {
     throw new ServiceError(
       `${service}'s answer wasn't in the shape we expected`,
     );
   }
-  return answer.data;
+  return checked.data;
 }
 
 /** other errors could include a token or a private address */
