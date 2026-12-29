@@ -23,7 +23,17 @@ test("the API is up", async () => {
 
 test("the API reaches the live hub", async () => {
   const response = await server.fetch("/api/live");
-  expect(await response.json()).toEqual({ updatedAt: null });
+  expect(await response.json()).toEqual({
+    now: expect.any(Number),
+    music: { status: "recent", song: null, progress: null },
+  });
+});
+
+test("a page can stay connected to the live hub", async () => {
+  const response = await server.fetch("/api/live/socket", {
+    headers: { upgrade: "websocket" },
+  });
+  expect(response.status).toBe(101);
 });
 
 test("unknown API addresses return a 404", async () => {
