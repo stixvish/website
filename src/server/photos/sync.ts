@@ -6,9 +6,15 @@ import {
   type Album,
   type AlbumPhoto,
 } from "./album";
-import { deletePrivateCopy, deletePublicFiles, savePhotoFiles } from "./files";
+import {
+  deletePrivateCopy,
+  deletePublicFiles,
+  restorePublicFiles,
+  savePhotoFiles,
+} from "./files";
 import {
   forgetPhoto,
+  markHidden,
   markRemoved,
   savedPhotos,
   savePhoto,
@@ -37,13 +43,16 @@ export interface SyncResult {
 /** copies photos from the iCloud album. there is only one, named "main" */
 export class PhotoSync extends DurableObject<Env> {
   #running = false;
+  #lastJob: Promise<unknown> = Promise.resolve();
 
   /** returns null if a sync is already running, or if there's no album */
   async sync(): Promise<SyncResult | null> {
     if (this.#running || !this.env.ALBUM_LINK) return null;
     this.#running = true;
     try {
-      const result = await this.#run(this.env.ALBUM_LINK);
+      const result = await this.#inTurn(() =>
+        this.#run(this.env.ALBUM_LINK ?? ""),
+      );
       console.log("photo sync", result);
       return result;
     } catch (error) {
@@ -52,6 +61,35 @@ export class PhotoSync extends DurableObject<Env> {
     } finally {
       this.#running = false;
     }
+  }
+
+  /** hides a photo or shows it again. returns false if there's no such photo */
+  async setHidden(id: string, hidden: boolean): Promise<boolean> {
+    return this.#inTurn(async () => {
+      const saved = await savedPhotos(this.env.DB);
+      const photo = saved.find((row) => row.id === id && !row.removedAt);
+      if (!photo) return false;
+      if (hidden) {
+        // off the site first, then the files. if this fails halfway, hiding it
+        // again finishes the job
+        await markHidden(this.env.DB, id, true);
+        const others = saved.filter((row) => row.id !== id);
+        if (!isUsed(photo.fingerprint, others.filter(isPublic))) {
+          await deletePublicFiles(this.env, photo.fingerprint);
+        }
+      } else if (photo.hidden) {
+        await restorePublicFiles(this.env, photo.fingerprint);
+        await markHidden(this.env.DB, id, false);
+      }
+      return true;
+    });
+  }
+
+  /** runs jobs one at a time, so hiding a photo can't collide with a sync */
+  #inTurn<Result>(job: () => Promise<Result>): Promise<Result> {
+    const result = this.#lastJob.then(job, job);
+    this.#lastJob = result.catch(() => undefined);
+    return result;
   }
 
   async #run(link: string): Promise<SyncResult> {
@@ -86,7 +124,7 @@ export class PhotoSync extends DurableObject<Env> {
     let remaining = showing;
     for (const photo of missing) {
       remaining = remaining.filter(({ id }) => id !== photo.id);
-      if (!isUsed(photo.fingerprint, remaining)) {
+      if (!isUsed(photo.fingerprint, remaining.filter(isPublic))) {
         await deletePublicFiles(this.env, photo.fingerprint);
       }
       await markRemoved(this.env.DB, photo.id);
@@ -157,10 +195,15 @@ export class PhotoSync extends DurableObject<Env> {
   async #save(photo: AlbumPhoto) {
     const { id, fingerprint, takenAt } = photo;
     const before = await savedPhotos(this.env.DB);
+    // a photo that comes back with a new ID stays hidden if it was hidden before
+    const known =
+      before.find((row) => row.id === id) ??
+      before.find((row) => row.fingerprint === fingerprint && row.removedAt);
     const size = await savePhotoFiles(
       this.env,
       fingerprint,
       await downloadPhoto(photo),
+      known?.hidden ?? false,
     );
     // goes after the files, so a photo is never listed without them
     await savePhoto(this.env.DB, { id, fingerprint, takenAt, ...size });
@@ -169,11 +212,17 @@ export class PhotoSync extends DurableObject<Env> {
     const old = before.find((row) => row.id === id)?.fingerprint;
     if (old && old !== fingerprint) {
       const others = before.filter((row) => row.id !== id);
-      const showing = others.filter((row) => row.removedAt === null);
-      if (!isUsed(old, showing)) await deletePublicFiles(this.env, old);
+      if (!isUsed(old, others.filter(isPublic))) {
+        await deletePublicFiles(this.env, old);
+      }
       if (!isUsed(old, others)) await deletePrivateCopy(this.env, old);
     }
   }
+}
+
+/** whether a photo's files should be public */
+function isPublic({ removedAt, hidden }: SavedPhoto) {
+  return removedAt === null && !hidden;
 }
 
 /** two copies of the same photo share their files */

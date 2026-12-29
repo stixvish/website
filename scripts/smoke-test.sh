@@ -21,3 +21,12 @@ check / "vishesh gupta"
 check /api/health '"ok":true'
 check /api/live '"updatedAt"'
 check /api/photos "["
+
+# strangers get sent to the login page, or refused
+status=$(curl --silent --max-time 10 --output /dev/null \
+  --write-out "%{http_code}" "$site/api/admin/photos")
+if [[ "$status" != 302 && "$status" != 403 ]]; then
+  echo "/api/admin should be closed, but it answered $status"
+  exit 1
+fi
+echo "/api/admin is closed"
