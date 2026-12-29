@@ -49,7 +49,7 @@
     {/each}
   </div>
   <div class="custom">
-    <label for="crop-custom">or type one:</label>
+    <label for="crop-custom">or type one</label>
     <input
       id="crop-custom"
       aria-invalid={wrong}
@@ -60,15 +60,6 @@
     />
     <p id="crop-help" class={{ wrong }}>like 21:9 or 1200x630</p>
   </div>
-  <button
-    class="center"
-    onclick={() => {
-      draft.focalX = 50;
-      draft.focalY = 50;
-    }}
-  >
-    center the point
-  </button>
   <!-- goes last, because its height changes and would move anything below it -->
   <div class="frame">
     <img
@@ -122,7 +113,6 @@
     z-index: 2;
   }
 
-  /* looks like somewhere to write, not something to press */
   .custom {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -134,13 +124,18 @@
   input {
     box-sizing: border-box;
     width: 100%;
-    padding: 0.25rem 0;
+    min-height: 2.25rem;
+    padding: 0 0.625rem;
     color: inherit;
     font: inherit;
-    background: none;
-    border: 0;
-    border-bottom: 1px solid #66717f;
-    border-radius: 0;
+    background: #fff;
+    border: 1px solid #a9b3bf;
+    border-radius: 6px;
+  }
+
+  /* the blinking cursor already shows it's in use */
+  input:focus-visible {
+    outline: none;
   }
 
   input[aria-invalid="true"] {
@@ -156,10 +151,6 @@
 
   .wrong {
     color: #b3261e;
-  }
-
-  .center {
-    margin-bottom: 1rem;
   }
 
   .frame {

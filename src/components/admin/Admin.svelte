@@ -134,6 +134,12 @@
   }
 
   onMount(load);
+
+  function centerPoint() {
+    if (!draft) return;
+    draft.focalX = 50;
+    draft.focalY = 50;
+  }
 </script>
 
 <svelte:window {onkeydown} {onbeforeunload} />
@@ -190,6 +196,9 @@
   </aside>
 
   <footer>
+    <button class="center" onclick={centerPoint} disabled={!draft}>
+      center <span>the</span> point
+    </button>
     <button onclick={() => go(-1)} disabled={!draft}>back</button>
     <button class="main" onclick={saveAndNext} disabled={!draft || busy}>
       save and next
@@ -347,14 +356,23 @@
     display: flex;
     grid-area: footer;
     gap: 0.5rem;
-    justify-content: center;
     padding: 0.75rem 1.25rem;
     background: #fff;
     border-top: 1px solid #cfd6de;
   }
 
+  /* a tight bar shrinks "save and next" first, and never splits a label */
+  footer button {
+    min-width: max-content;
+  }
+
+  /* pushes the other two to the right */
+  .center {
+    margin-inline-end: auto;
+  }
+
   .main {
-    min-width: 14rem;
+    flex: 0 1 14rem;
     color: #fff;
     background: #17375e;
     border-color: #17375e;
@@ -399,10 +417,22 @@
       position: fixed;
       inset: auto 0 0;
     }
+  }
+
+  /* a phone only has room for three short buttons */
+  @media (width < 34rem) {
+    footer {
+      flex-wrap: wrap;
+      gap: 0.375rem;
+      padding-inline: 0.75rem;
+    }
+
+    .center span {
+      display: none;
+    }
 
     .main {
       flex: 1;
-      max-width: 24rem;
     }
   }
 </style>
