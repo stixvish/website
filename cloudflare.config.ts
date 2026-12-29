@@ -7,6 +7,12 @@ const databases = {
   preview: "63d22883-d008-4521-92c0-2722bfc190ef",
 };
 
+// these aren't secret either. they only say which login to trust
+const access = {
+  team: "stixvish",
+  app: "34ab0d1db51b76d6a3f50998f529003a542eb6d9ece666d458d1bf8f185249db",
+};
+
 export default defineConfig(({ isPreview }) => ({
   worker: {
     name: "website",
@@ -27,6 +33,13 @@ export default defineConfig(({ isPreview }) => ({
       // the album link gives away where photos were taken, so it's a secret.
       // previews don't get it
       ...(isPreview ? {} : { ALBUM_LINK: bindings.secret() }),
+      // who can open the admin page. without these, nobody can
+      ...(isPreview
+        ? {}
+        : {
+            ACCESS_TEAM: bindings.text(access.team),
+            ACCESS_APP: bindings.text(access.app),
+          }),
     },
     exports: {
       LiveHub: exports.durableObject({ storage: "sqlite" }),
