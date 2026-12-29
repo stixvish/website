@@ -26,7 +26,12 @@
         aria-current={index === current ? "true" : undefined}
         onclick={() => onselect(index)}
       >
-        <img src={draft.image} alt="" loading="lazy" />
+        <img
+          src={draft.image}
+          alt=""
+          loading="lazy"
+          class={{ hidden: draft.photo.hidden }}
+        />
         <span class="text">
           <span class="name">{draft.altText || `photo ${index + 1}`}</span>
           <span class={["status", { live: draft.status === "on the site" }]}>
@@ -73,6 +78,11 @@
     object-fit: cover;
     background: #dfe4ea;
     border-radius: 4px;
+    transition: filter 1.8s;
+  }
+
+  .hidden {
+    filter: grayscale(1) opacity(0.5);
   }
 
   .text {
@@ -93,6 +103,12 @@
 
   .live {
     color: #1c6b3a;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    img {
+      transition: none;
+    }
   }
 
   @media (width < 64rem) {

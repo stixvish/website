@@ -16,12 +16,15 @@
   const live = $derived(
     drafts.filter(({ photo }) => photo.altText && !photo.hidden).length,
   );
-  // the photo being worked on, and up to three more underneath it
-  const pile = $derived(
-    [0, 1, 2, 3]
-      .slice(0, drafts.length)
-      .flatMap((step) => drafts[(current + step) % drafts.length] ?? []),
-  );
+  // the photo being worked on, the next two, and the last one at the bottom
+  const pile = $derived([
+    ...new Set(
+      [0, 1, 2, -1].flatMap(
+        (step) =>
+          drafts[(current + step + drafts.length) % drafts.length] ?? [],
+      ),
+    ),
+  ]);
 
   async function load() {
     const response = await fetch("/api/admin/photos").catch(() => null);
@@ -189,7 +192,7 @@
 
 <style>
   .admin {
-    --tallest: max(16rem, 100dvh - 22rem);
+    --tallest: max(14rem, 100dvh - 25rem);
     display: grid;
     grid-template:
       "header header header" auto

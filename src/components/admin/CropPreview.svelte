@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { cropPosition } from "../../shared/crop";
   import type { Draft } from "./draft.svelte";
   import { parseRatio } from "./ratio";
 
@@ -7,6 +8,17 @@
 
   let shape = $state("1:1");
   let ratio = $state(1);
+  const position = $derived(
+    cropPosition(
+      {
+        width: draft.photo.width,
+        height: draft.photo.height,
+        focalX: draft.focalX,
+        focalY: draft.focalY,
+      },
+      ratio,
+    ),
+  );
   const wrong = $derived(parseRatio(shape) === null);
 
   function choose(text: string) {
@@ -41,7 +53,7 @@
       src={draft.image}
       alt="cropped to this shape"
       style:--ratio={ratio}
-      style:object-position={`${draft.focalX}% ${draft.focalY}%`}
+      style:object-position={position}
     />
   </div>
 </section>
