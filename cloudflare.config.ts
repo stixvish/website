@@ -33,13 +33,14 @@ export default defineConfig(({ isPreview }) => ({
       // the album link gives away where photos were taken, so it's a secret.
       // previews don't get it
       ...(isPreview ? {} : { ALBUM_LINK: bindings.secret() }),
-      // what i'm listening to and playing. previews don't get this either
+      // what i'm listening to, playing and coding. previews don't get this either
       ...(isPreview
         ? {}
         : {
             SPOTIFY_ID: bindings.secret(),
             SPOTIFY_SECRET: bindings.secret(),
             XBOX_KEY: bindings.secret(),
+            WAKATIME_TOKEN: bindings.secret(),
             // how my phone proves it's mine when it sends my focus
             FOCUS_TOKEN: bindings.secret(),
           }),
