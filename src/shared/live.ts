@@ -4,7 +4,13 @@ export interface LiveState {
   now: number;
   music: Music;
   games: Games;
+  /** null when my phone hasn't said anything in a while */
+  focus: FocusStatus | null;
 }
+
+/** all the site ever learns. the names of my Focus modes stay on my phone */
+export const focusStatuses = ["free", "working", "busy"] as const;
+export type FocusStatus = (typeof focusStatuses)[number];
 
 export interface Games {
   /** "down" means we can't reach Xbox, so the game is the last one we saw */

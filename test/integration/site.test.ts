@@ -13,6 +13,7 @@ const server = createTestServer({
         SPOTIFY_ID: bindings.text(""),
         SPOTIFY_SECRET: bindings.text(""),
         XBOX_KEY: bindings.text(""),
+        FOCUS_TOKEN: bindings.text("made-up-token"),
       },
     },
   ],
@@ -39,6 +40,7 @@ test("the API reaches the live hub", async () => {
     now: expect.any(Number),
     music: { status: "recent", song: null, progress: null },
     games: { status: "recent", game: null },
+    focus: null,
   });
 });
 
@@ -69,4 +71,24 @@ test.each([
 ])("%s is closed to anyone who isn't logged in", async (path) => {
   const response = await server.fetch(path);
   expect(response.status).toBe(403);
+});
+
+test("only my phone can change my focus", async () => {
+  const send = (token: string) =>
+    server.fetch("/api/focus", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ status: "working" }),
+    });
+  const focus = async () => {
+    const response = await server.fetch("/api/live");
+    return (await response.json()) as object;
+  };
+  expect((await send("guess")).status).toBe(401);
+  expect(await focus()).toMatchObject({ focus: null });
+  expect((await send("made-up-token")).status).toBe(200);
+  expect(await focus()).toMatchObject({ focus: "working" });
 });

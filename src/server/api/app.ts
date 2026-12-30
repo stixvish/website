@@ -1,6 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { Hono } from "hono";
 import { admin } from "./admin";
+import { focus } from "./focus";
 import { listPhotos } from "../photos/store";
 
 export const api = new Hono<{ Bindings: Env }>().basePath("/api");
@@ -21,5 +22,7 @@ api.get("/live/socket", (c) => {
 });
 
 api.get("/photos", async (c) => c.json(await listPhotos(c.env.DB)));
+
+api.route("/focus", focus);
 
 api.route("/admin", admin);

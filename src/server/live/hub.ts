@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
-import type { LiveState } from "../../shared/live";
+import type { FocusStatus, LiveState } from "../../shared/live";
+import { Focus } from "./focus";
 import { GamesSource } from "./games";
 import { MusicSource } from "./music";
 
@@ -11,6 +12,7 @@ const PATIENCE = 1500;
 export class LiveHub extends DurableObject<Env> {
   readonly #music = new MusicSource(this.ctx.storage, this.env);
   readonly #games = new GamesSource(this.ctx.storage, this.env);
+  readonly #focus = new Focus(this.ctx.storage);
   readonly #sources = [this.#music, this.#games];
 
   /** opens a connection to a page. the hub can sleep while it stays open */
@@ -31,6 +33,12 @@ export class LiveHub extends DurableObject<Env> {
     // nobody's looking, so there's no reason to check. the next visit starts it
     if (this.ctx.getWebSockets().length === 0) return;
     await this.#update();
+  }
+
+  /** my phone just told us */
+  async setFocus(status: FocusStatus) {
+    await this.#focus.save(status);
+    await this.#sendToAll();
   }
 
   startSpotifyLogin(redirect: string) {
@@ -68,6 +76,10 @@ export class LiveHub extends DurableObject<Env> {
 
   async #update() {
     await this.#check();
+    await this.#sendToAll();
+  }
+
+  async #sendToAll() {
     const state = await this.#current();
     for (const page of this.ctx.getWebSockets()) send(page, state);
     await this.#planNextCheck();
@@ -82,13 +94,15 @@ export class LiveHub extends DurableObject<Env> {
       now: Date.now(),
       music: await this.#music.current(),
       games: await this.#games.current(),
+      focus: await this.#focus.current(),
     };
   }
 
   async #planNextCheck() {
-    const times = await Promise.all(
-      this.#sources.map((source) => source.nextCheck()),
-    );
+    const times = await Promise.all([
+      ...this.#sources.map((source) => source.nextCheck()),
+      this.#focus.endsAt(),
+    ]);
     const known = times.filter((time) => time !== null);
     if (known.length > 0) await this.ctx.storage.setAlarm(Math.min(...known));
   }

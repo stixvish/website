@@ -40,6 +40,8 @@ export default defineConfig(({ isPreview }) => ({
             SPOTIFY_ID: bindings.secret(),
             SPOTIFY_SECRET: bindings.secret(),
             XBOX_KEY: bindings.secret(),
+            // how my phone proves it's mine when it sends my focus
+            FOCUS_TOKEN: bindings.secret(),
           }),
       // who can open the admin page. without these, nobody can
       ...(isPreview
