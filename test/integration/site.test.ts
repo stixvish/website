@@ -13,6 +13,7 @@ const server = createTestServer({
         SPOTIFY_ID: bindings.text(""),
         SPOTIFY_SECRET: bindings.text(""),
         XBOX_KEY: bindings.text(""),
+        WAKATIME_TOKEN: bindings.text(""),
         FOCUS_TOKEN: bindings.text("made-up-token"),
       },
     },
@@ -40,6 +41,7 @@ test("the API reaches the live hub", async () => {
     now: expect.any(Number),
     music: { status: "recent", song: null, progress: null },
     games: { status: "recent", game: null },
+    coding: { status: "recent", week: null },
     focus: null,
   });
 });

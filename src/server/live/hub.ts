@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { FocusStatus, LiveState } from "../../shared/live";
+import { CodingSource } from "./coding";
 import { Focus } from "./focus";
 import { GamesSource } from "./games";
 import { MusicSource } from "./music";
@@ -12,8 +13,9 @@ const PATIENCE = 1500;
 export class LiveHub extends DurableObject<Env> {
   readonly #music = new MusicSource(this.ctx.storage, this.env);
   readonly #games = new GamesSource(this.ctx.storage, this.env);
+  readonly #coding = new CodingSource(this.ctx.storage, this.env);
   readonly #focus = new Focus(this.ctx.storage);
-  readonly #sources = [this.#music, this.#games];
+  readonly #sources = [this.#music, this.#games, this.#coding];
 
   /** opens a connection to a page. the hub can sleep while it stays open */
   override fetch() {
@@ -94,6 +96,7 @@ export class LiveHub extends DurableObject<Env> {
       now: Date.now(),
       music: await this.#music.current(),
       games: await this.#games.current(),
+      coding: await this.#coding.current(),
       focus: await this.#focus.current(),
     };
   }
